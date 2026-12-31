@@ -6,6 +6,7 @@ import { BulkAddModal } from './components/BulkAddModal';
 import { ChannelTable } from './components/ChannelTable';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ImportExportPanel } from './components/ImportExportPanel';
+import { ModulesPanel } from './components/ModulesPanel';
 import { PythonGuidePanel } from './components/PythonGuidePanel';
 import {
   AUTOPILOT_SETTINGS_KEY,
@@ -32,8 +33,27 @@ import {
   type ChannelItem,
   type OpaqueConfigMeta,
 } from './utils/channels';
+import {
+  fetchDesktopChannels,
+  fetchDesktopJob,
+  fetchDesktopStatus,
+  pickFolderNative,
+  runDesktopModule,
+  saveDesktopAutopilot,
+  saveDesktopChannels,
+  stopDesktopJob,
+  type DesktopJobState,
+} from './utils/desktopApi';
+import type { ModuleDefinition } from './utils/modules';
 
-type ActiveTab = 'channels' | 'autopilot' | 'export' | 'guide';
+type ActiveTab = 'channels' | 'modules' | 'autopilot' | 'export' | 'guide';
+
+interface PendingConfirmAction {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  action: () => void;
+}
 
 interface PendingImport {
   format: 'json' | 'txt';
@@ -101,11 +121,44 @@ export default function App() {
   const [resetOpen, setResetOpen] = useState(false);
   const [autopilotGoOpen, setAutopilotGoOpen] = useState(false);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmAction | null>(null);
+  const [desktopMode, setDesktopMode] = useState(false);
+  const [desktopLoaded, setDesktopLoaded] = useState(false);
+  const [desktopJob, setDesktopJob] = useState<DesktopJobState | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [importFeedback, setImportFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+
+  // Detect native desktop GUI runner (anime_all-GUI.exe) once on mount
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const status = await fetchDesktopStatus();
+      if (!status || cancelled) return;
+      setDesktopMode(true);
+      const diskChannels = await fetchDesktopChannels();
+      if (!cancelled && diskChannels) {
+        setChannels(diskChannels);
+        setBaseline(diskChannels.map((c) => ({ ...c })));
+      }
+      if (!cancelled) setDesktopLoaded(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Poll active desktop job output while running
+  useEffect(() => {
+    if (!desktopMode || !desktopJob?.running) return;
+    const id = window.setInterval(async () => {
+      const snap = await fetchDesktopJob();
+      if (snap) setDesktopJob(snap);
+    }, 450);
+    return () => window.clearInterval(id);
+  }, [desktopMode, desktopJob?.running]);
 
   useEffect(() => {
     try {
@@ -113,7 +166,10 @@ export default function App() {
     } catch {
       // Ignore storage quota errors gracefully
     }
-  }, [channels]);
+    if (desktopMode && desktopLoaded) {
+      void saveDesktopChannels(channels);
+    }
+  }, [channels, desktopMode, desktopLoaded]);
 
   useEffect(() => {
     try {
@@ -140,13 +196,54 @@ export default function App() {
     } catch {
       // Ignore storage quota errors gracefully
     }
-  }, [autopilotSettings]);
+    if (desktopMode && desktopLoaded) {
+      void saveDesktopAutopilot({
+        new_in: autopilotSettings.newIn,
+        dupes: autopilotSettings.dupes,
+        fetch: autopilotSettings.fetch,
+      });
+    }
+  }, [autopilotSettings, desktopMode, desktopLoaded]);
 
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 3500);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  const handlePickNativeFolder = useCallback(async () => {
+    const selected = await pickFolderNative(autopilotSettings.folderPath);
+    if (selected) {
+      setAutopilotSettings((prev) => ({ ...prev, folderPath: selected }));
+      setToast(`پوشه انتخاب شد: ${selected}`);
+    }
+  }, [autopilotSettings.folderPath]);
+
+  const handleRunDesktopModule = useCallback(
+    async (mod: ModuleDefinition, args: string[]) => {
+      const res = await runDesktopModule(mod.tool, args);
+      if (!res.ok) {
+        setToast(res.message ?? 'امکان اجرای ماژول وجود ندارد.');
+        return;
+      }
+      const snap = await fetchDesktopJob();
+      if (snap) setDesktopJob(snap);
+      setToast(`ماژول «${mod.title}» شروع شد.`);
+    },
+    []
+  );
+
+  const handleStopDesktopJob = useCallback(async () => {
+    await stopDesktopJob();
+    const snap = await fetchDesktopJob();
+    if (snap) setDesktopJob(snap);
+    setToast('درخواست توقف عملیات ارسال شد.');
+  }, []);
+
+  const handleDownloadModuleBat = useCallback((filename: string, content: string) => {
+    triggerDownload(filename, content, 'application/x-bat;charset=utf-8');
+    setToast(`فایل اجرایی ${filename} دانلود شد.`);
+  }, []);
 
   const existingIds = useMemo(() => channels.map((c) => c.id), [channels]);
   const diff = useMemo(() => computeChannelDiff(baseline, channels), [baseline, channels]);
@@ -362,6 +459,7 @@ export default function App() {
             {(
               [
                 ['channels', 'کانال‌ها'],
+                ['modules', 'همه‌ی ماژول‌ها'],
                 ['autopilot', 'اجرای خودکار'],
                 ['export', diff.hasChanges ? 'پیش‌نمایش و خروجی *' : 'پیش‌نمایش و خروجی'],
                 ['guide', 'راهنمای پایتون'],
@@ -371,7 +469,7 @@ export default function App() {
                 key={tab}
                 type="button"
                 onClick={() => setActiveTab(tab)}
-                className={`whitespace-nowrap shrink-0 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
+                className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                   activeTab === tab
                     ? 'bg-slate-100 text-slate-900'
                     : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
@@ -399,6 +497,7 @@ export default function App() {
           {(
             [
               ['channels', 'کانال‌ها'],
+              ['modules', 'همه‌ی ماژول‌ها'],
               ['autopilot', 'اجرای خودکار'],
               ['export', diff.hasChanges ? 'پیش‌نمایش و خروجی *' : 'پیش‌نمایش و خروجی'],
               ['guide', 'راهنمای پایتون'],
@@ -459,6 +558,22 @@ export default function App() {
               onOpenBulkAdd={() => setBulkOpen(true)}
             />
           </div>
+        )}
+
+        {activeTab === 'modules' && (
+          <ModulesPanel
+            folderPath={autopilotSettings.folderPath}
+            onChangeFolderPath={(folderPath) =>
+              setAutopilotSettings((prev) => ({ ...prev, folderPath }))
+            }
+            desktopMode={desktopMode}
+            job={desktopJob}
+            onPickFolderNative={handlePickNativeFolder}
+            onRunDesktop={handleRunDesktopModule}
+            onStopDesktop={handleStopDesktopJob}
+            onDownloadBat={handleDownloadModuleBat}
+            onRequestConfirmGo={setPendingConfirm}
+          />
         )}
 
         {activeTab === 'autopilot' && (
@@ -526,6 +641,20 @@ export default function App() {
         variant="primary"
         onConfirm={() => handleDownloadAutopilotBat(true)}
         onCancel={() => setAutopilotGoOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        title={pendingConfirm?.title ?? ''}
+        description={pendingConfirm?.description ?? ''}
+        confirmLabel={pendingConfirm?.confirmLabel ?? 'تأیید'}
+        variant="danger"
+        onConfirm={() => {
+          const fn = pendingConfirm?.action;
+          setPendingConfirm(null);
+          fn?.();
+        }}
+        onCancel={() => setPendingConfirm(null)}
       />
 
       <ConfirmDialog

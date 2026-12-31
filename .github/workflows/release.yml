@@ -1,4 +1,4 @@
-name: Build & Publish Release (Setup + Portable + WebUI)
+name: Build & Publish Release (GUI + Setup + Portable)
 
 on:
   push:
@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.0.0)"
+        description: "Release tag (e.g. v1.1.0)"
         required: true
-        default: "v1.0.0"
+        default: "v1.1.0"
 
 permissions:
   contents: write
@@ -47,7 +47,7 @@ jobs:
           } elseif ("${{ github.ref_type }}" -eq "tag") {
             $tag = "${{ github.ref_name }}"
           } else {
-            $tag = "v1.0.0"
+            $tag = "v1.1.0"
           }
           $clean = $tag.TrimStart('v')
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
@@ -57,8 +57,14 @@ jobs:
       - name: Install Python build dependencies
         shell: cmd
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install pyinstaller telethon pillow pysocks
+          python -m pip install --upgrade pip || exit /b 1
+          python -m pip install pyinstaller telethon pillow pysocks || exit /b 1
+
+      - name: Build Web UI static bundle
+        shell: cmd
+        run: |
+          call npm install --no-audit --no-fund --legacy-peer-deps || exit /b 1
+          call npm run build || exit /b 1
 
       - name: Stage canonical Python scripts and UTF-8 launchers
         shell: python
@@ -75,15 +81,7 @@ jobs:
               "@echo off",
               "chcp 65001 >nul",
               'cd /d "%~dp0"',
-              "echo ======================================================",
-              "echo   anime_all AUTOPILOT - PREVIEW ONLY (no changes)",
-              "echo ======================================================",
-              'if exist "anime_all.exe" (',
-              "  anime_all.exe autopilot",
-              ") else (",
-              "  python anime_all.py autopilot",
-              ")",
-              "echo.",
+              'if exist "anime_all-CLI.exe" (anime_all-CLI.exe autopilot) else if exist "anime_all.exe" (anime_all.exe autopilot) else (python anime_all.py autopilot)',
               "pause",
               "",
           ])
@@ -91,28 +89,36 @@ jobs:
               "@echo off",
               "chcp 65001 >nul",
               'cd /d "%~dp0"',
-              "echo ======================================================",
-              "echo   anime_all AUTOPILOT - REAL RUN (--go)",
-              "echo   WARNING: This will move/rename files for real!",
-              "echo ======================================================",
-              'choice /C YN /M "Continue?"',
+              'choice /C YN /M "Run autopilot --go for real?"',
               "if errorlevel 2 exit /b 0",
-              'if exist "anime_all.exe" (',
-              "  anime_all.exe autopilot --go",
-              ") else (",
-              "  python anime_all.py autopilot --go",
-              ")",
-              "echo.",
+              'if exist "anime_all-CLI.exe" (anime_all-CLI.exe autopilot --go) else if exist "anime_all.exe" (anime_all.exe autopilot --go) else (python anime_all.py autopilot --go)',
               "pause",
               "",
           ])
           (stage / "run_autopilot_preview.bat").write_text(preview_bat, encoding="utf-8")
           (stage / "run_autopilot_go.bat").write_text(go_bat, encoding="utf-8")
-          print("Staged scripts and launchers successfully.")
+          print("Staged scripts and launchers.")
 
-      - name: Build standalone Portable EXEs with PyInstaller
+      - name: Build windowed Desktop GUI EXE (no terminal!) + CLI EXEs
         shell: cmd
         run: |
+          pyinstaller --onefile --noconsole --clean --noconfirm --name anime_all-GUI --distpath release_bin ^
+            --add-data "dist;dist" ^
+            --add-data "build_stage\anime_all.py;scripts_src" ^
+            --add-data "build_stage\rename_episodes.py;scripts_src" ^
+            --hidden-import=telethon ^
+            --hidden-import=telethon.sync ^
+            --hidden-import=telethon.tl.types ^
+            --hidden-import=telethon.tl.functions.channels ^
+            --hidden-import=telethon.errors ^
+            --hidden-import=PIL ^
+            --hidden-import=PIL.Image ^
+            --hidden-import=socks ^
+            --hidden-import=tkinter ^
+            --hidden-import=tkinter.filedialog ^
+            --collect-submodules=telethon ^
+            desktop_app.py || exit /b 1
+
           pyinstaller --onefile --clean --noconfirm --name anime_all --distpath release_bin ^
             --hidden-import=telethon ^
             --hidden-import=telethon.sync ^
@@ -123,18 +129,12 @@ jobs:
             --hidden-import=PIL.Image ^
             --hidden-import=socks ^
             --collect-submodules=telethon ^
-            build_stage\anime_all.py
+            build_stage\anime_all.py || exit /b 1
 
           pyinstaller --onefile --clean --noconfirm --name rename_episodes --distpath release_bin ^
-            build_stage\rename_episodes.py
+            build_stage\rename_episodes.py || exit /b 1
 
-      - name: Build Web UI static bundle
-        shell: cmd
-        run: |
-          call npm install --no-audit --no-fund --legacy-peer-deps || exit /b 1
-          call npm run build || exit /b 1
-
-      - name: Assemble Portable ZIP, Scripts ZIP, and WebUI ZIP
+      - name: Assemble Portable GUI ZIP, CLI Scripts ZIP, and WebUI ZIP
         shell: python
         run: |
           import shutil
@@ -144,12 +144,14 @@ jobs:
           out = Path("release_out")
           out.mkdir(parents=True, exist_ok=True)
 
-          shutil.copy2("release_bin/anime_all.exe", out / "anime_all-portable.exe")
-          shutil.copy2("release_bin/rename_episodes.exe", out / "rename_episodes-portable.exe")
+          # Standalone GUI portable exe (no CMD window!)
+          shutil.copy2("release_bin/anime_all-GUI.exe", out / "anime_all-GUI-portable.exe")
 
+          # Main Portable ZIP includes the GUI app + CLI fallback + scripts info
           with zipfile.ZipFile(out / "anime_all-Portable-win64.zip", "w", zipfile.ZIP_DEFLATED) as zf:
               for src, arc in [
-                  ("release_bin/anime_all.exe", "anime_all.exe"),
+                  ("release_bin/anime_all-GUI.exe", "anime_all-GUI.exe"),
+                  ("release_bin/anime_all.exe", "anime_all-CLI.exe"),
                   ("release_bin/rename_episodes.exe", "rename_episodes.exe"),
                   ("build_stage/run_autopilot_preview.bat", "run_autopilot_preview.bat"),
                   ("build_stage/run_autopilot_go.bat", "run_autopilot_go.bat"),
@@ -173,7 +175,7 @@ jobs:
               for p in dist_dir.rglob("*"):
                   if p.is_file():
                       zf.write(p, p.relative_to(dist_dir))
-          print("ZIP packages built successfully.")
+          print("All ZIP packages created.")
 
       - name: Build Windows Setup Installer (Inno Setup)
         shell: pwsh
@@ -203,7 +205,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: "${{ steps.ver.outputs.tag }} — مدیریت کانال‌های anime_all (Setup + Portable)"
+          name: "${{ steps.ver.outputs.tag }} — رابط گرافیکی کامل anime_all (GUI + Setup + Portable)"
           body_path: RELEASE_NOTES.md
           files: release_out/*
           make_latest: "true"
