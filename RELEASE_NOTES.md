@@ -26,11 +26,19 @@
 
 ---
 
-## فایل‌های پیشنهادی برای پیوست (Assets) در GitHub Release
+## فایل‌های Release (ساخت خودکار با GitHub Actions)
 
-هنگام ساخت Release در گیت‌هاب می‌توانید این دو فایل را از مسیر `public/assets/aistudio/` با نام استاندارد پیوست کنید:
-- `anime_all.py` (از `public/assets/aistudio/anime_all_4cd1b0bc.py`)
-- `rename_episodes.py` (از `public/assets/aistudio/rename_episodes_45d13645.py`)
+با زدن تگ نسخه (مثلاً `v1.0.0`) روی گیت‌هاب، ورک‌فلو `.github/workflows/release.yml` روی `windows-latest` همه‌ی این فایل‌ها را به‌صورت خودکار می‌سازد و در GitHub Releases قرار می‌دهد:
+
+| فایل | کاربرد |
+| --- | --- |
+| `anime_all-Setup-win64.exe` | **نصب‌کننده ویندوز (Setup):** نصب در منوی استارت و شورتکات اختیاری دسکتاپ + حذف تمیز (بدون پاک کردن تنظیمات `%USERPROFILE%\anime_all_settings\`). |
+| `anime_all-Portable-win64.zip` | **نسخه پورتابل (Portable):** شامل `anime_all.exe`، `rename_episodes.exe`، لانچرهای پیش‌نمایش و واقعی `.bat` و راهنما بدون نیاز به نصب. |
+| `anime_all-portable.exe` | فایل اجرایی تکی پورتابل `anime_all` (بدون نیاز به نصب پایتون). |
+| `rename_episodes-portable.exe` | فایل اجرایی تکی پورتابل `rename_episodes` (بدون نیاز به نصب پایتون). |
+| `anime_all-Scripts.zip` | اسکریپت‌های خام پایتون (`anime_all.py` و `rename_episodes.py`) + فایل‌های `.bat`. |
+| `anime_all-WebUI-dist.zip` | نسخه‌ی ساخته‌شده‌ی رابط وب برای میزبانی استاتیک. |
+| `SHA256SUMS.txt` | کدهای بررسی سلامت (SHA-256) همه‌ی فایل‌های بالا. |
 
 ---
 

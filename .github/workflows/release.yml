@@ -1,0 +1,164 @@
+name: Release Windows Setup, Portable & WebUI
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Prepare version metadata
+        id: ver
+        shell: pwsh
+        run: |
+          $raw = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $clean = $raw.TrimStart('v')
+          "tag=$raw" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$clean" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Install Python build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller telethon pillow pysocks
+
+      - name: Stage canonical Python scripts and launchers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build_stage | Out-Null
+          Copy-Item "public/assets/aistudio/anime_all_4cd1b0bc.py" "build_stage/anime_all.py"
+          Copy-Item "public/assets/aistudio/rename_episodes_45d13645.py" "build_stage/rename_episodes.py"
+
+          @'
+          @echo off
+          chcp 65001 >nul
+          cd /d "%~dp0"
+          echo ======================================================
+          echo   anime_all AUTOPILOT - PREVIEW ONLY (no changes)
+          echo ======================================================
+          if exist "anime_all.exe" (
+            anime_all.exe autopilot
+          ) else (
+            python anime_all.py autopilot
+          )
+          echo.
+          pause
+          '@ | Set-Content -Path "build_stage/run_autopilot_preview.bat" -Encoding UTF8
+
+          @'
+          @echo off
+          chcp 65001 >nul
+          cd /d "%~dp0"
+          echo ======================================================
+          echo   anime_all AUTOPILOT - REAL RUN (--go)
+          echo   WARNING: This will move/rename files for real!
+          echo ======================================================
+          choice /C YN /M "Continue?"
+          if errorlevel 2 exit /b 0
+          if exist "anime_all.exe" (
+            anime_all.exe autopilot --go
+          ) else (
+            python anime_all.py autopilot --go
+          )
+          echo.
+          pause
+          '@ | Set-Content -Path "build_stage/run_autopilot_go.bat" -Encoding UTF8
+
+      - name: Build standalone Portable EXEs with PyInstaller
+        shell: cmd
+        run: |
+          pyinstaller --onefile --clean --noconfirm --name anime_all --distpath release_bin ^
+            --hidden-import=telethon ^
+            --hidden-import=telethon.sync ^
+            --hidden-import=telethon.tl.types ^
+            --hidden-import=telethon.tl.functions.channels ^
+            --hidden-import=telethon.errors ^
+            --hidden-import=PIL ^
+            --hidden-import=PIL.Image ^
+            --hidden-import=socks ^
+            --collect-submodules=telethon ^
+            build_stage\anime_all.py
+
+          pyinstaller --onefile --clean --noconfirm --name rename_episodes --distpath release_bin ^
+            build_stage\rename_episodes.py
+
+      - name: Build Web UI static bundle
+        shell: pwsh
+        run: |
+          npm ci
+          npm run build
+          New-Item -ItemType Directory -Force -Path release_out | Out-Null
+          Compress-Archive -Path "dist/*" -DestinationPath "release_out/anime_all-WebUI-dist.zip" -Force
+
+      - name: Assemble Portable ZIP and Scripts ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path portable_pkg | Out-Null
+          Copy-Item "release_bin/anime_all.exe" "portable_pkg/"
+          Copy-Item "release_bin/rename_episodes.exe" "portable_pkg/"
+          Copy-Item "build_stage/run_autopilot_preview.bat" "portable_pkg/"
+          Copy-Item "build_stage/run_autopilot_go.bat" "portable_pkg/"
+          Copy-Item "README.md" "portable_pkg/"
+          Copy-Item "RELEASE_NOTES.md" "portable_pkg/"
+          Compress-Archive -Path "portable_pkg/*" -DestinationPath "release_out/anime_all-Portable-win64.zip" -Force
+
+          Copy-Item "release_bin/anime_all.exe" "release_out/anime_all-portable.exe"
+          Copy-Item "release_bin/rename_episodes.exe" "release_out/rename_episodes-portable.exe"
+
+          New-Item -ItemType Directory -Force -Path scripts_pkg | Out-Null
+          Copy-Item "build_stage/anime_all.py" "scripts_pkg/"
+          Copy-Item "build_stage/rename_episodes.py" "scripts_pkg/"
+          Copy-Item "build_stage/run_autopilot_preview.bat" "scripts_pkg/"
+          Copy-Item "build_stage/run_autopilot_go.bat" "scripts_pkg/"
+          Copy-Item "README.md" "scripts_pkg/"
+          Compress-Archive -Path "scripts_pkg/*" -DestinationPath "release_out/anime_all-Scripts.zip" -Force
+
+      - name: Build Windows Setup Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            choco install innosetup -y --no-progress
+            $env:Path = "$env:Path;C:\Program Files (x86)\Inno Setup 6"
+          }
+          iscc "/DMyAppVersion=${{ steps.ver.outputs.version }}" "installer/anime_all.iss"
+
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "release_out" -File | ForEach-Object {
+            $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)"
+          } | Set-Content -Path "release_out/SHA256SUMS.txt" -Encoding UTF8
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: "${{ steps.ver.outputs.tag }} — مدیریت کانال‌های anime_all (Setup + Portable)"
+          body_path: RELEASE_NOTES.md
+          files: release_out/*
+          draft: false
+          prerelease: false

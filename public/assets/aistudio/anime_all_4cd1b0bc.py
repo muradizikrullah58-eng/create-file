@@ -153,7 +153,7 @@ try:
 except Exception:
     pass
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 OPENER = build_opener()
 UA = {"User-Agent": "anime-tools"}
 VIDEO = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".wmv", ".ts", ".webm"}
@@ -322,7 +322,7 @@ def lookup(title):
 
 def cmd_sort(root, online, go):
     root = Path(root)
-    me = {Path(__file__).name, "year_cache.json", "report.csv"}
+    me = {Path(sys.executable).name if getattr(sys, "frozen", False) else Path(__file__).name, "year_cache.json", "report.csv"}
     use_tg = online and USE_TG and TG_CFG.exists() and tg_client() is not None
     if online and not check_sources() and not use_tg:
         print("\nNo online source reachable. Continuing WITHOUT online search.")

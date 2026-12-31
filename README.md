@@ -101,4 +101,26 @@ src/
 public/assets/aistudio/
   anime_all_4cd1b0bc.py       # اسکریپت به‌روزشده anime_all.py
   rename_episodes_45d13645.py # اسکریپت استانداردسازی نام قسمت‌ها
+installer/
+  anime_all.iss               # اسکریپت Inno Setup برای ساخت Setup ویندوز
+scripts/
+  build_windows_release.bat   # ساخت محلی Setup و Portable روی ویندوز
+.github/workflows/
+  release.yml                 # ساخت و انتشار خودکار Release روی GitHub Actions
 ```
+
+---
+
+## ساخت Release (Setup و Portable و غیره)
+
+### روش ۱: خودکار روی GitHub
+پس از ارسال پروژه به گیت‌هاب، یک تگ نسخه بزنید تا GitHub Actions به‌صورت خودکار **Setup** (`anime_all-Setup-win64.exe`)، **Portable** (`anime_all-Portable-win64.zip` و فایل‌های `.exe` تکی)، **Scripts ZIP**، **WebUI ZIP** و `SHA256SUMS.txt` را بسازد و در صفحه‌ی Releases منتشر کند:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+(همچنین می‌توانید از تب **Actions** در گیت‌هاب گزینه **Run workflow** را دستی اجرا کنید.)
+
+### روش ۲: ساخت محلی روی ویندوز
+فایل `scripts\build_windows_release.bat` را روی ویندوز اجرا کنید (برای فایل Setup، نصب **Inno Setup 6** لازم است). همه‌ی خروجی‌ها در پوشه‌ی `release_out\` ذخیره می‌شوند.
