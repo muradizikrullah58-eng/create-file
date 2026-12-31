@@ -78,7 +78,7 @@ powershell -NoProfile -Command "Compress-Archive -Path 'scripts_pkg\*' -Destinat
 
 echo.
 echo [3/4] Building Web UI static ZIP ...
-call npm ci && call npm run build
+call npm install --no-audit --no-fund && call npm run build
 if exist "dist" powershell -NoProfile -Command "Compress-Archive -Path 'dist\*' -DestinationPath 'release_out\anime_all-WebUI-dist.zip' -Force"
 
 echo.

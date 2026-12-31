@@ -6,3 +6,12 @@ coverage/
 *.log
 .env*
 !.env.example
+.playwright-cli/
+build_stage/
+release_bin/
+release_out/
+portable_pkg/
+scripts_pkg/
+__pycache__/
+*.pyc
+

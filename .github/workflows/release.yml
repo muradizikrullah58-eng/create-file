@@ -1,7 +1,10 @@
-name: Release Windows Setup, Portable & WebUI
+name: Build & Publish Release (Setup + Portable + WebUI)
 
 on:
   push:
+    branches:
+      - main
+      - master
     tags:
       - "v*"
   workflow_dispatch:
@@ -14,8 +17,12 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  build-windows:
+  build-and-release:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -31,61 +38,77 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Prepare version metadata
+      - name: Resolve release tag and version
         id: ver
         shell: pwsh
         run: |
-          $raw = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
-          $clean = $raw.TrimStart('v')
-          "tag=$raw" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ inputs.tag }}"
+          } elseif ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          } else {
+            $tag = "v1.0.0"
+          }
+          $clean = $tag.TrimStart('v')
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "version=$clean" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Target release tag: $tag (version $clean)"
 
       - name: Install Python build dependencies
+        shell: cmd
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller telethon pillow pysocks
+          python -m pip install pyinstaller telethon pillow pysocks
 
-      - name: Stage canonical Python scripts and launchers
-        shell: pwsh
+      - name: Stage canonical Python scripts and UTF-8 launchers
+        shell: python
         run: |
-          New-Item -ItemType Directory -Force -Path build_stage | Out-Null
-          Copy-Item "public/assets/aistudio/anime_all_4cd1b0bc.py" "build_stage/anime_all.py"
-          Copy-Item "public/assets/aistudio/rename_episodes_45d13645.py" "build_stage/rename_episodes.py"
+          import shutil
+          from pathlib import Path
 
-          @'
-          @echo off
-          chcp 65001 >nul
-          cd /d "%~dp0"
-          echo ======================================================
-          echo   anime_all AUTOPILOT - PREVIEW ONLY (no changes)
-          echo ======================================================
-          if exist "anime_all.exe" (
-            anime_all.exe autopilot
-          ) else (
-            python anime_all.py autopilot
-          )
-          echo.
-          pause
-          '@ | Set-Content -Path "build_stage/run_autopilot_preview.bat" -Encoding UTF8
+          stage = Path("build_stage")
+          stage.mkdir(parents=True, exist_ok=True)
+          shutil.copy2("public/assets/aistudio/anime_all_4cd1b0bc.py", stage / "anime_all.py")
+          shutil.copy2("public/assets/aistudio/rename_episodes_45d13645.py", stage / "rename_episodes.py")
 
-          @'
-          @echo off
-          chcp 65001 >nul
-          cd /d "%~dp0"
-          echo ======================================================
-          echo   anime_all AUTOPILOT - REAL RUN (--go)
-          echo   WARNING: This will move/rename files for real!
-          echo ======================================================
-          choice /C YN /M "Continue?"
-          if errorlevel 2 exit /b 0
-          if exist "anime_all.exe" (
-            anime_all.exe autopilot --go
-          ) else (
-            python anime_all.py autopilot --go
-          )
-          echo.
-          pause
-          '@ | Set-Content -Path "build_stage/run_autopilot_go.bat" -Encoding UTF8
+          preview_bat = "\r\n".join([
+              "@echo off",
+              "chcp 65001 >nul",
+              'cd /d "%~dp0"',
+              "echo ======================================================",
+              "echo   anime_all AUTOPILOT - PREVIEW ONLY (no changes)",
+              "echo ======================================================",
+              'if exist "anime_all.exe" (',
+              "  anime_all.exe autopilot",
+              ") else (",
+              "  python anime_all.py autopilot",
+              ")",
+              "echo.",
+              "pause",
+              "",
+          ])
+          go_bat = "\r\n".join([
+              "@echo off",
+              "chcp 65001 >nul",
+              'cd /d "%~dp0"',
+              "echo ======================================================",
+              "echo   anime_all AUTOPILOT - REAL RUN (--go)",
+              "echo   WARNING: This will move/rename files for real!",
+              "echo ======================================================",
+              'choice /C YN /M "Continue?"',
+              "if errorlevel 2 exit /b 0",
+              'if exist "anime_all.exe" (',
+              "  anime_all.exe autopilot --go",
+              ") else (",
+              "  python anime_all.py autopilot --go",
+              ")",
+              "echo.",
+              "pause",
+              "",
+          ])
+          (stage / "run_autopilot_preview.bat").write_text(preview_bat, encoding="utf-8")
+          (stage / "run_autopilot_go.bat").write_text(go_bat, encoding="utf-8")
+          print("Staged scripts and launchers successfully.")
 
       - name: Build standalone Portable EXEs with PyInstaller
         shell: cmd
@@ -106,35 +129,51 @@ jobs:
             build_stage\rename_episodes.py
 
       - name: Build Web UI static bundle
-        shell: pwsh
+        shell: cmd
         run: |
-          npm ci
-          npm run build
-          New-Item -ItemType Directory -Force -Path release_out | Out-Null
-          Compress-Archive -Path "dist/*" -DestinationPath "release_out/anime_all-WebUI-dist.zip" -Force
+          call npm install --no-audit --no-fund
+          call npm run build
 
-      - name: Assemble Portable ZIP and Scripts ZIP
-        shell: pwsh
+      - name: Assemble Portable ZIP, Scripts ZIP, and WebUI ZIP
+        shell: python
         run: |
-          New-Item -ItemType Directory -Force -Path portable_pkg | Out-Null
-          Copy-Item "release_bin/anime_all.exe" "portable_pkg/"
-          Copy-Item "release_bin/rename_episodes.exe" "portable_pkg/"
-          Copy-Item "build_stage/run_autopilot_preview.bat" "portable_pkg/"
-          Copy-Item "build_stage/run_autopilot_go.bat" "portable_pkg/"
-          Copy-Item "README.md" "portable_pkg/"
-          Copy-Item "RELEASE_NOTES.md" "portable_pkg/"
-          Compress-Archive -Path "portable_pkg/*" -DestinationPath "release_out/anime_all-Portable-win64.zip" -Force
+          import shutil
+          import zipfile
+          from pathlib import Path
 
-          Copy-Item "release_bin/anime_all.exe" "release_out/anime_all-portable.exe"
-          Copy-Item "release_bin/rename_episodes.exe" "release_out/rename_episodes-portable.exe"
+          out = Path("release_out")
+          out.mkdir(parents=True, exist_ok=True)
 
-          New-Item -ItemType Directory -Force -Path scripts_pkg | Out-Null
-          Copy-Item "build_stage/anime_all.py" "scripts_pkg/"
-          Copy-Item "build_stage/rename_episodes.py" "scripts_pkg/"
-          Copy-Item "build_stage/run_autopilot_preview.bat" "scripts_pkg/"
-          Copy-Item "build_stage/run_autopilot_go.bat" "scripts_pkg/"
-          Copy-Item "README.md" "scripts_pkg/"
-          Compress-Archive -Path "scripts_pkg/*" -DestinationPath "release_out/anime_all-Scripts.zip" -Force
+          shutil.copy2("release_bin/anime_all.exe", out / "anime_all-portable.exe")
+          shutil.copy2("release_bin/rename_episodes.exe", out / "rename_episodes-portable.exe")
+
+          with zipfile.ZipFile(out / "anime_all-Portable-win64.zip", "w", zipfile.ZIP_DEFLATED) as zf:
+              for src, arc in [
+                  ("release_bin/anime_all.exe", "anime_all.exe"),
+                  ("release_bin/rename_episodes.exe", "rename_episodes.exe"),
+                  ("build_stage/run_autopilot_preview.bat", "run_autopilot_preview.bat"),
+                  ("build_stage/run_autopilot_go.bat", "run_autopilot_go.bat"),
+                  ("README.md", "README.md"),
+                  ("RELEASE_NOTES.md", "RELEASE_NOTES.md"),
+              ]:
+                  zf.write(src, arc)
+
+          with zipfile.ZipFile(out / "anime_all-Scripts.zip", "w", zipfile.ZIP_DEFLATED) as zf:
+              for src, arc in [
+                  ("build_stage/anime_all.py", "anime_all.py"),
+                  ("build_stage/rename_episodes.py", "rename_episodes.py"),
+                  ("build_stage/run_autopilot_preview.bat", "run_autopilot_preview.bat"),
+                  ("build_stage/run_autopilot_go.bat", "run_autopilot_go.bat"),
+                  ("README.md", "README.md"),
+              ]:
+                  zf.write(src, arc)
+
+          dist_dir = Path("dist")
+          with zipfile.ZipFile(out / "anime_all-WebUI-dist.zip", "w", zipfile.ZIP_DEFLATED) as zf:
+              for p in dist_dir.rglob("*"):
+                  if p.is_file():
+                      zf.write(p, p.relative_to(dist_dir))
+          print("ZIP packages built successfully.")
 
       - name: Build Windows Setup Installer (Inno Setup)
         shell: pwsh
@@ -146,12 +185,19 @@ jobs:
           iscc "/DMyAppVersion=${{ steps.ver.outputs.version }}" "installer/anime_all.iss"
 
       - name: Generate SHA-256 checksums
-        shell: pwsh
+        shell: python
         run: |
-          Get-ChildItem -Path "release_out" -File | ForEach-Object {
-            $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($_.Name)"
-          } | Set-Content -Path "release_out/SHA256SUMS.txt" -Encoding UTF8
+          import hashlib
+          from pathlib import Path
+
+          out = Path("release_out")
+          lines = []
+          for p in sorted(out.iterdir()):
+              if p.is_file() and p.name != "SHA256SUMS.txt":
+                  digest = hashlib.sha256(p.read_bytes()).hexdigest()
+                  lines.append(f"{digest}  {p.name}")
+          (out / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print("\n".join(lines))
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -160,5 +206,6 @@ jobs:
           name: "${{ steps.ver.outputs.tag }} — مدیریت کانال‌های anime_all (Setup + Portable)"
           body_path: RELEASE_NOTES.md
           files: release_out/*
+          make_latest: "true"
           draft: false
           prerelease: false
