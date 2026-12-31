@@ -21,15 +21,28 @@ import {
   type ModuleOptionValues,
 } from '../utils/modules';
 import type { DesktopJobState } from '../utils/desktopApi';
+import type { LocalRunResult } from '../utils/localEngine';
+import { LocalResultConsole } from './LocalResultConsole';
 
 export interface ModulesPanelProps {
   folderPath: string;
   onChangeFolderPath: (next: string) => void;
   desktopMode: boolean;
+  pickedFolderName: string;
+  pickedFileCount: number;
+  hasWriteAccess: boolean;
   job: DesktopJobState | null;
-  onPickFolderNative: () => void;
+  localResult: LocalRunResult | null;
+  localRunning: boolean;
+  onPickFolder: () => void;
   onRunDesktop: (mod: ModuleDefinition, args: string[]) => void;
+  onRunLocal: (
+    mod: ModuleDefinition,
+    mode: 'preview' | 'go' | 'undo',
+    values: ModuleOptionValues
+  ) => void;
   onStopDesktop: () => void;
+  onDownloadCsv: (filename: string, content: string) => void;
   onDownloadBat: (filename: string, content: string) => void;
   onRequestConfirmGo: (payload: {
     title: string;
@@ -43,10 +56,17 @@ export function ModulesPanel({
   folderPath,
   onChangeFolderPath,
   desktopMode,
+  pickedFolderName,
+  pickedFileCount,
+  hasWriteAccess,
   job,
-  onPickFolderNative,
+  localResult,
+  localRunning,
+  onPickFolder,
   onRunDesktop,
+  onRunLocal,
   onStopDesktop,
+  onDownloadCsv,
   onDownloadBat,
   onRequestConfirmGo,
 }: ModulesPanelProps) {
@@ -94,6 +114,8 @@ export function ModulesPanel({
     [selected, folderPath, currentValues, currentPositional]
   );
 
+  const busy = desktopMode ? Boolean(job?.running) : localRunning;
+
   useEffect(() => {
     if (logRef.current) {
       logRef.current.scrollTop = logRef.current.scrollHeight;
@@ -118,20 +140,15 @@ export function ModulesPanel({
 
   const execute = (opts: { go?: boolean; undo?: boolean }) => {
     if (!validatePositional()) return;
-    const args = buildModuleArgs(selected, folderPath, currentValues, {
-      ...opts,
-      positional: currentPositional,
-    });
-
     if (desktopMode) {
-      onRunDesktop(selected, args);
-    } else {
-      const suffix = opts.undo ? 'undo' : opts.go ? 'go' : 'preview';
-      const bat = buildModuleBat(selected, folderPath, currentValues, {
+      const args = buildModuleArgs(selected, folderPath, currentValues, {
         ...opts,
         positional: currentPositional,
       });
-      onDownloadBat(`run_${selected.id}_${suffix}.bat`, bat);
+      onRunDesktop(selected, args);
+    } else {
+      const mode = opts.undo ? 'undo' : opts.go ? 'go' : 'preview';
+      onRunLocal(selected, mode, currentValues);
     }
   };
 
@@ -143,8 +160,14 @@ export function ModulesPanel({
       title: `تأیید اجرای واقعی «${selected.title}»`,
       description: destructive
         ? 'گزینه‌ی حذف فایل‌های تکراری فعال است و ممکن است فایل‌هایی برای همیشه حذف شوند. آیا مطمئن هستید که ابتدا پیش‌نمایش را بررسی کرده‌اید؟'
-        : `این عملیات فایل‌ها یا پوشه‌ها را در ${folderPath.trim() ? `مسیر «${folderPath.trim()}»` : 'پوشه‌ی کنار برنامه'} واقعی تغییر می‌دهد. ادامه می‌دهید؟`,
-      confirmLabel: desktopMode ? 'اجرای واقعی' : 'دانلود فایل اجرای واقعی',
+        : `این عملیات تغییرات را روی ${
+            desktopMode && folderPath.trim()
+              ? `مسیر «${folderPath.trim()}»`
+              : pickedFolderName
+                ? `پوشه‌ی «${pickedFolderName}»`
+                : 'پوشه‌ی انتخاب‌شده'
+          } اعمال می‌کند. ادامه می‌دهید؟`,
+      confirmLabel: 'اجرای واقعی',
       action: () => execute({ go: true }),
     });
   };
@@ -163,11 +186,39 @@ export function ModulesPanel({
     <div className="space-y-5">
       {/* Shared Target Folder Bar */}
       <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-        <div className="flex flex-col gap-3 md:flex-row md:items-end">
-          <div className="flex-1 space-y-1.5">
-            <label htmlFor="modules-folder-path" className="block text-sm font-medium text-slate-700">
-              پوشه‌ی هدف برای اجرای ماژول‌ها
-            </label>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={onPickFolder}
+              className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-100"
+            >
+              <FolderOpen className="h-4 w-4 text-blue-700" />
+              انتخاب پوشه
+            </button>
+            <div className="text-xs text-slate-600">
+              {desktopMode && folderPath.trim() ? (
+                <span dir="ltr" className="inline-block font-mono text-slate-900">
+                  {folderPath.trim()}
+                </span>
+              ) : pickedFolderName ? (
+                <span>
+                  پوشه‌ی فعال:{' '}
+                  <strong dir="ltr" className="inline-block font-mono text-slate-900">
+                    {pickedFolderName}
+                  </strong>{' '}
+                  <span className="tabular-nums text-slate-500">
+                    ({pickedFileCount.toLocaleString('fa-IR')} فایل
+                    {hasWriteAccess ? ' • دسترسی تغییر فعال' : ''})
+                  </span>
+                </span>
+              ) : (
+                'پوشه‌ی انیمه یا مانهوا را انتخاب کنید تا همه‌ی ماژول‌ها روی آن اجرا شوند.'
+              )}
+            </div>
+          </div>
+
+          {desktopMode && (
             <input
               id="modules-folder-path"
               type="text"
@@ -176,32 +227,10 @@ export function ModulesPanel({
               value={folderPath}
               onChange={(e) => onChangeFolderPath(e.target.value)}
               placeholder="D:\Anime"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-left font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-left font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100 sm:w-72"
             />
-          </div>
-          {desktopMode && (
-            <button
-              type="button"
-              onClick={onPickFolderNative}
-              className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-100"
-            >
-              <FolderOpen className="h-4 w-4 text-blue-700" />
-              انتخاب پوشه از ویندوز
-            </button>
           )}
         </div>
-        <p className="mt-2 text-xs text-slate-500">
-          {desktopMode ? (
-            'حالت دسکتاپ فعال است: هر ماژول مستقیماً روی سیستم شما اجرا می‌شود و خروجی آن در کادر پایین نمایش داده خواهد شد.'
-          ) : (
-            <>
-              در مرورگر می‌توانید گزینه‌های هر ماژول را تنظیم کرده و فایل اجرای یک‌کلیک{' '}
-              <span dir="ltr" className="inline-block font-mono text-[11px]">(.bat)</span> یا دستور آماده را دریافت کنید. برای اجرای مستقیم بدون ترمینال، نسخه‌ی{' '}
-              <span dir="ltr" className="inline-block font-mono text-[11px]">GUI</span> را از{' '}
-              <span dir="ltr" className="inline-block font-mono text-[11px]">GitHub Releases</span> دانلود نمایید.
-            </>
-          )}
-        </p>
       </section>
 
       {/* Category Filter */}
@@ -273,7 +302,6 @@ export function ModulesPanel({
             <p className="text-sm leading-6 text-slate-600">{selected.shortDesc}</p>
           </div>
 
-          {/* Positional argument input if required (e.g. year or search title) */}
           {selected.positionalArg && (
             <div className="space-y-1.5">
               <label
@@ -296,7 +324,6 @@ export function ModulesPanel({
             </div>
           )}
 
-          {/* Options */}
           {selected.options.length > 0 && (
             <div className="space-y-2.5">
               {selected.options.map((opt) =>
@@ -350,65 +377,39 @@ export function ModulesPanel({
             </p>
           )}
 
-          {/* Action buttons */}
+          {/* Clean Real Action Buttons (no .bat labels!) */}
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="button"
-              disabled={desktopMode && job?.running}
+              disabled={busy}
               onClick={() => execute({ go: false })}
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-50"
             >
-              {desktopMode ? <Play className="h-4 w-4" /> : <Download className="h-4 w-4" />}
-              {selected.supportsGo ? (
-                desktopMode ? (
-                  'اجرای پیش‌نمایش'
-                ) : (
-                  <>
-                    فایل پیش‌نمایش <span dir="ltr" className="inline-block font-mono text-xs">(.bat)</span>
-                  </>
-                )
-              ) : desktopMode ? (
-                'اجرای ماژول'
-              ) : (
-                <>
-                  دانلود لانچر <span dir="ltr" className="inline-block font-mono text-xs">(.bat)</span>
-                </>
-              )}
+              <Play className="h-4 w-4" />
+              {selected.supportsGo ? 'اجرای پیش‌نمایش' : 'اجرای ماژول'}
             </button>
 
             {selected.supportsGo && (
               <button
                 type="button"
-                disabled={desktopMode && job?.running}
+                disabled={busy}
                 onClick={handleGoClick}
                 className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-800 disabled:opacity-50"
               >
                 <Play className="h-4 w-4" />
-                {desktopMode ? (
-                  'اجرای واقعی'
-                ) : (
-                  <>
-                    فایل اجرای واقعی <span dir="ltr" className="inline-block font-mono text-xs">(.bat)</span>
-                  </>
-                )}
+                اجرای واقعی
               </button>
             )}
 
             {selected.supportsUndo && (
               <button
                 type="button"
-                disabled={desktopMode && job?.running}
+                disabled={busy}
                 onClick={() => execute({ undo: true })}
                 className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
               >
                 <RotateCcw className="h-4 w-4" />
-                {desktopMode ? (
-                  'برگرداندن آخرین تغییر'
-                ) : (
-                  <>
-                    فایل <span dir="ltr" className="inline-block font-mono text-xs">Undo (.bat)</span>
-                  </>
-                )}
+                برگرداندن آخرین تغییر
               </button>
             )}
 
@@ -424,33 +425,49 @@ export function ModulesPanel({
             )}
           </div>
 
-          {/* Command preview */}
-          <div className="space-y-1.5 border-t border-slate-100 pt-3">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                <Terminal className="h-3.5 w-3.5" />
-                دستور متناظر پیش‌نمایش
-              </span>
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
+          {/* Quiet collapsed CLI / optional launcher */}
+          <details className="border-t border-slate-100 pt-3 text-xs text-slate-500">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700">
+              <Terminal className="h-3.5 w-3.5" />
+              دستور خط فرمان (اختیاری)
+            </summary>
+            <div className="mt-2.5 space-y-2">
+              <pre
+                dir="ltr"
+                className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left font-mono text-xs text-slate-800"
               >
-                {copied ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
-                {copied ? 'کپی شد' : 'کپی'}
-              </button>
+                {previewCmd}
+              </pre>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
+                >
+                  {copied ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                  {copied ? 'کپی شد' : 'کپی دستور'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const bat = buildModuleBat(selected, folderPath, currentValues, {
+                      go: false,
+                      positional: currentPositional,
+                    });
+                    onDownloadBat(`run_${selected.id}_preview.bat`, bat);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
+                >
+                  <Download className="h-3 w-3" />
+                  دانلود لانچر
+                </button>
+              </div>
             </div>
-            <pre
-              dir="ltr"
-              className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left font-mono text-xs text-slate-800"
-            >
-              {previewCmd}
-            </pre>
-          </div>
+          </details>
         </section>
       </div>
 
-      {/* Live Output Log Console (always shown in Desktop mode when a job has run) */}
+      {/* Live Output Log Console */}
       {desktopMode && job && (job.running || job.lines.length > 0) && (
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-slate-950 text-slate-100">
           <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5 text-xs">
@@ -461,17 +478,25 @@ export function ModulesPanel({
               </span>
             </span>
             <span className={job.running ? 'text-amber-400' : job.exitCode === 0 ? 'text-emerald-400' : 'text-red-400'}>
-              {job.running ? 'در حال اجرا...' : job.exitCode === 0 ? 'تکمیل شد' : `پایان با خطا (${job.exitCode})`}
+              {job.running ? 'در حال اجرا...' : job.exitCode === 0 ? 'انجام شد' : `پایان با خطا (${job.exitCode})`}
             </span>
           </div>
           <pre
             ref={logRef}
             dir="auto"
-            className="max-h-72 overflow-auto p-4 font-mono text-xs leading-6 text-slate-200"
+            className="max-h-72 overflow-y-auto overflow-x-hidden whitespace-pre-wrap break-words p-4 font-sans text-xs leading-7 text-slate-200"
           >
             {job.lines.join('\n') || 'در انتظار خروجی...'}
           </pre>
         </section>
+      )}
+
+      {!desktopMode && localResult && localResult.moduleId === selected.id && (
+        <LocalResultConsole
+          result={localResult}
+          running={localRunning}
+          onDownloadCsv={onDownloadCsv}
+        />
       )}
     </div>
   );

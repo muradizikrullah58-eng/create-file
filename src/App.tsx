@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type InputHTMLAttributes } from 'react';
 import { ListPlus, Layers } from 'lucide-react';
 import { AddChannelBar } from './components/AddChannelBar';
 import { AutopilotPanel } from './components/AutopilotPanel';
@@ -44,7 +44,17 @@ import {
   stopDesktopJob,
   type DesktopJobState,
 } from './utils/desktopApi';
-import type { ModuleDefinition } from './utils/modules';
+import {
+  applyLocalFileActions,
+  normalizeFolderEntries,
+  readDirectoryHandleEntries,
+  runLocalAutopilot,
+  runLocalModule,
+  type DirectoryHandleLike,
+  type LocalFileRef,
+  type LocalRunResult,
+} from './utils/localEngine';
+import type { ModuleDefinition, ModuleOptionValues } from './utils/modules';
 
 type ActiveTab = 'channels' | 'modules' | 'autopilot' | 'export' | 'guide';
 
@@ -125,6 +135,13 @@ export default function App() {
   const [desktopMode, setDesktopMode] = useState(false);
   const [desktopLoaded, setDesktopLoaded] = useState(false);
   const [desktopJob, setDesktopJob] = useState<DesktopJobState | null>(null);
+  const [pickedFolderName, setPickedFolderName] = useState('');
+  const [pickedFiles, setPickedFiles] = useState<LocalFileRef[]>([]);
+  const [pickedDirHandle, setPickedDirHandle] = useState<DirectoryHandleLike | null>(null);
+  const [localResult, setLocalResult] = useState<LocalRunResult | null>(null);
+  const [localRunning, setLocalRunning] = useState(false);
+  const [localUndoOps, setLocalUndoOps] = useState<{ from: string; to: string }[]>([]);
+  const hiddenDirInputRef = useRef<HTMLInputElement>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [importFeedback, setImportFeedback] = useState<{
     type: 'success' | 'error';
@@ -242,8 +259,229 @@ export default function App() {
 
   const handleDownloadModuleBat = useCallback((filename: string, content: string) => {
     triggerDownload(filename, content, 'application/x-bat;charset=utf-8');
-    setToast(`فایل اجرایی ${filename} دانلود شد.`);
+    setToast(`فایل ${filename} دانلود شد.`);
   }, []);
+
+  const handleDownloadCsv = useCallback((filename: string, content: string) => {
+    triggerDownload(filename, content, 'text/csv;charset=utf-8');
+    setToast(`گزارش ${filename} دانلود شد.`);
+  }, []);
+
+  const handlePickAnyFolder = useCallback(async () => {
+    if (desktopMode) {
+      await handlePickNativeFolder();
+      return;
+    }
+
+    const win = window as Window & {
+      showDirectoryPicker?: (opts?: { mode?: 'read' | 'readwrite' }) => Promise<DirectoryHandleLike>;
+    };
+
+    if (typeof win.showDirectoryPicker === 'function') {
+      try {
+        const handle = await win.showDirectoryPicker({ mode: 'readwrite' });
+        setLocalRunning(true);
+        const entries = await readDirectoryHandleEntries(handle);
+        const { rootName, files } = normalizeFolderEntries(entries);
+        setPickedDirHandle(handle);
+        setPickedFolderName(rootName || handle.name);
+        setPickedFiles(files);
+        setLocalResult(null);
+        setLocalRunning(false);
+        setToast(`پوشه «${handle.name}» با ${files.length.toLocaleString('fa-IR')} فایل بارگذاری شد.`);
+        return;
+      } catch (err) {
+        setLocalRunning(false);
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        // Fall through silently to webkitdirectory input (e.g. sandboxed iframe)
+      }
+    }
+
+    hiddenDirInputRef.current?.click();
+  }, [desktopMode, handlePickNativeFolder]);
+
+  const handleHiddenDirChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    e.target.value = '';
+    if (!fileList || fileList.length === 0) return;
+
+    const entries = Array.from(fileList).map((file) => ({
+      relativePath:
+        (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
+      size: file.size,
+      file,
+    }));
+    const { rootName, files } = normalizeFolderEntries(entries);
+    setPickedDirHandle(null);
+    setPickedFolderName(rootName || 'پوشه‌ی انتخاب‌شده');
+    setPickedFiles(files);
+    setLocalResult(null);
+    setToast(`پوشه «${rootName || 'انتخاب‌شده'}» با ${files.length.toLocaleString('fa-IR')} فایل بارگذاری شد.`);
+  }, []);
+
+  const refreshHandleAfterWrite = useCallback(async (handle: DirectoryHandleLike) => {
+    const entries = await readDirectoryHandleEntries(handle);
+    const { rootName, files } = normalizeFolderEntries(entries);
+    setPickedFolderName(rootName || handle.name);
+    setPickedFiles(files);
+  }, []);
+
+  const executeLocalResult = useCallback(
+    async (res: LocalRunResult, mode: 'preview' | 'go' | 'undo', deleteDups = false) => {
+      if (mode === 'go' && pickedDirHandle && res.items.length > 0) {
+        const exec = await applyLocalFileActions(pickedDirHandle, res.items, deleteDups);
+        if (exec.undoOps.length > 0) {
+          setLocalUndoOps(exec.undoOps);
+        }
+        await refreshHandleAfterWrite(pickedDirHandle);
+        setLocalResult({
+          ...res,
+          lines: [
+            ...res.lines,
+            '',
+            `>>> اعمال واقعی: ${exec.applied} موفق | ${exec.failed} ناموفق`,
+            ...exec.logs,
+          ],
+        });
+        setToast(`${exec.applied} تغییر واقعی روی پوشه اعمال شد.`);
+        return;
+      }
+
+      if (mode === 'go' && !pickedDirHandle && res.items.length > 0) {
+        setLocalResult({
+          ...res,
+          lines: [
+            ...res.lines,
+            '',
+            '>>> پیش‌نمایش و گزارش کامل آماده شد. برای تغییر مستقیم فایل‌ها روی دیسک، پوشه را در Chrome/Edge با دسترسی تغییر باز کنید یا برنامه‌ی دسکتاپ anime_all-GUI.exe را اجرا نمایید.',
+          ],
+        });
+        setToast('نتیجه‌ی کامل آماده شد.');
+        return;
+      }
+
+      setLocalResult(res);
+      setToast('اجرا با موفقیت انجام شد.');
+    },
+    [pickedDirHandle, refreshHandleAfterWrite]
+  );
+
+  const handleRunLocalAutopilot = useCallback(
+    async (mode: 'preview' | 'go') => {
+      if (pickedFiles.length === 0) {
+        setToast('ابتدا یک پوشه انتخاب کنید.');
+        void handlePickAnyFolder();
+        return;
+      }
+      setLocalRunning(true);
+      try {
+        const res = await runLocalAutopilot(pickedFiles, {
+          mode,
+          dupes: autopilotSettings.dupes,
+          fetch: autopilotSettings.fetch,
+          includeRename: autopilotSettings.includeRename,
+        });
+        await executeLocalResult(res, mode, false);
+      } finally {
+        setLocalRunning(false);
+      }
+    },
+    [pickedFiles, autopilotSettings, executeLocalResult, handlePickAnyFolder]
+  );
+
+  const handleRunAutopilotAction = useCallback(
+    async (mode: 'preview' | 'go') => {
+      if (desktopMode) {
+        const args = ['autopilot'];
+        if (autopilotSettings.folderPath.trim()) args.push(autopilotSettings.folderPath.trim());
+        if (mode === 'go') args.push('--go');
+        if (autopilotSettings.newIn.trim()) args.push('--new-in', autopilotSettings.newIn.trim());
+        args.push(autopilotSettings.dupes ? '--dupes' : '--no-dupes');
+        args.push(autopilotSettings.fetch ? '--fetch' : '--no-fetch');
+        const res = await runDesktopModule('anime_all', args);
+        if (!res.ok) {
+          setToast(res.message ?? 'امکان اجرای عملیات وجود ندارد.');
+          return;
+        }
+        const snap = await fetchDesktopJob();
+        if (snap) setDesktopJob(snap);
+        setToast('اجرای همه‌کاره شروع شد.');
+        return;
+      }
+      await handleRunLocalAutopilot(mode);
+    },
+    [desktopMode, autopilotSettings, handleRunLocalAutopilot]
+  );
+
+  const handleRunLocalModule = useCallback(
+    async (mod: ModuleDefinition, mode: 'preview' | 'go' | 'undo', values: ModuleOptionValues) => {
+      if (mode === 'undo' && mod.id === 'rename_episodes') {
+        if (!pickedDirHandle || localUndoOps.length === 0) {
+          setLocalResult({
+            moduleId: 'rename_episodes',
+            mode: 'undo',
+            lines: ['تغییر نام اخیری برای برگرداندن ثبت نشده است.'],
+            items: [],
+            summary: [{ label: 'تغییرات قابل بازگشت', value: '0' }],
+          });
+          return;
+        }
+        setLocalRunning(true);
+        try {
+          const undoItems = localUndoOps.map((op) => ({
+            kind: 'rename' as const,
+            source: op.from,
+            target: op.to,
+            reason: 'بازگردانی به نام قبلی',
+          }));
+          const exec = await applyLocalFileActions(pickedDirHandle, undoItems, false);
+          setLocalUndoOps([]);
+          await refreshHandleAfterWrite(pickedDirHandle);
+          setLocalResult({
+            moduleId: 'rename_episodes',
+            mode: 'undo',
+            lines: [`>>> بازگردانی ${exec.applied} فایل به نام قبلی انجام شد.`, ...exec.logs],
+            items: undoItems,
+            summary: [{ label: 'برگردانده‌شده', value: String(exec.applied) }],
+          });
+        } finally {
+          setLocalRunning(false);
+        }
+        return;
+      }
+
+      if (
+        pickedFiles.length === 0 &&
+        !['fetch', 'airing', 'missing', 'marveldc', 'sites'].includes(mod.id)
+      ) {
+        setToast('ابتدا یک پوشه انتخاب کنید.');
+        void handlePickAnyFolder();
+        return;
+      }
+
+      setLocalRunning(true);
+      try {
+        const res = await runLocalModule(mod.id, pickedFiles, mode, {
+          dupes: Boolean(values.dupes ?? true),
+          fetch: Boolean(values.fetch ?? true),
+          deleteDups: Boolean(values.delete_dups ?? false),
+          includeRename: autopilotSettings.includeRename,
+        });
+        await executeLocalResult(res, mode, Boolean(values.delete_dups ?? false));
+      } finally {
+        setLocalRunning(false);
+      }
+    },
+    [
+      pickedFiles,
+      pickedDirHandle,
+      localUndoOps,
+      autopilotSettings.includeRename,
+      executeLocalResult,
+      handlePickAnyFolder,
+      refreshHandleAfterWrite,
+    ]
+  );
 
   const existingIds = useMemo(() => channels.map((c) => c.id), [channels]);
   const diff = useMemo(() => computeChannelDiff(baseline, channels), [baseline, channels]);
@@ -567,10 +805,17 @@ export default function App() {
               setAutopilotSettings((prev) => ({ ...prev, folderPath }))
             }
             desktopMode={desktopMode}
+            pickedFolderName={pickedFolderName}
+            pickedFileCount={pickedFiles.length}
+            hasWriteAccess={Boolean(pickedDirHandle)}
             job={desktopJob}
-            onPickFolderNative={handlePickNativeFolder}
+            localResult={localResult}
+            localRunning={localRunning}
+            onPickFolder={handlePickAnyFolder}
             onRunDesktop={handleRunDesktopModule}
+            onRunLocal={handleRunLocalModule}
             onStopDesktop={handleStopDesktopJob}
+            onDownloadCsv={handleDownloadCsv}
             onDownloadBat={handleDownloadModuleBat}
             onRequestConfirmGo={setPendingConfirm}
           />
@@ -580,10 +825,22 @@ export default function App() {
           <AutopilotPanel
             settings={autopilotSettings}
             channels={channels}
+            desktopMode={desktopMode}
+            pickedFolderName={pickedFolderName}
+            pickedFileCount={pickedFiles.length}
+            hasWriteAccess={Boolean(pickedDirHandle)}
+            job={desktopJob}
+            localResult={localResult}
+            localRunning={localRunning}
             onChangeSettings={setAutopilotSettings}
-            onDownloadPreviewBat={() => handleDownloadAutopilotBat(false)}
+            onPickFolder={handlePickAnyFolder}
+            onRunPreview={() => void handleRunAutopilotAction('preview')}
             onRequestRunGo={() => setAutopilotGoOpen(true)}
+            onStopDesktop={handleStopDesktopJob}
+            onDownloadCsv={handleDownloadCsv}
             onDownloadAutopilotJson={handleDownloadAutopilotJson}
+            onDownloadPreviewBat={() => handleDownloadAutopilotBat(false)}
+            onDownloadGoBat={() => handleDownloadAutopilotBat(true)}
           />
         )}
 
@@ -635,12 +892,33 @@ export default function App() {
 
       <ConfirmDialog
         open={autopilotGoOpen}
-        title="تأیید ساخت فایل اجرای واقعی"
-        description={`فایل run_autopilot_go.bat برای اجرای واقعی روی ${autopilotSettings.folderPath.trim() ? `مسیر «${autopilotSettings.folderPath.trim()}»` : 'پوشه‌ی کنار anime_all.py'} ساخته می‌شود و هنگام اجرا نام پوشه‌ها و فایل‌ها را واقعی تغییر می‌دهد. پیشنهاد می‌شود ابتدا از «پیش‌نمایش یک‌کلیک» استفاده کنید.`}
-        confirmLabel="ساخت و دانلود فایل واقعی"
+        title="تأیید اجرای همه‌کاره"
+        description={`عملیات همه‌کاره روی ${
+          desktopMode && autopilotSettings.folderPath.trim()
+            ? `مسیر «${autopilotSettings.folderPath.trim()}»`
+            : pickedFolderName
+              ? `پوشه‌ی «${pickedFolderName}»`
+              : 'پوشه‌ی انتخاب‌شده'
+        } اجرا می‌شود. پیشنهاد می‌شود ابتدا از «پیش‌نمایش» استفاده کنید.`}
+        confirmLabel="اجرای همه‌کاره"
         variant="primary"
-        onConfirm={() => handleDownloadAutopilotBat(true)}
+        onConfirm={() => {
+          setAutopilotGoOpen(false);
+          void handleRunAutopilotAction('go');
+        }}
         onCancel={() => setAutopilotGoOpen(false)}
+      />
+
+      <input
+        ref={hiddenDirInputRef}
+        {...({
+          type: 'file',
+          multiple: true,
+          webkitdirectory: '',
+          directory: '',
+          onChange: handleHiddenDirChange,
+        } as InputHTMLAttributes<HTMLInputElement>)}
+        className="sr-only"
       />
 
       <ConfirmDialog
