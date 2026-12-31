@@ -1,0 +1,6 @@
+{
+  "name": "مدیریت کانال‌های anime_all",
+  "description": "ابزار فارسی مدیریت، اعتبارسنجی، مرتب‌سازی و خروجی‌گیری لیست زنده کانال‌های تلگرام سازگار با فایل telegram_config.json در anime_all.py",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
