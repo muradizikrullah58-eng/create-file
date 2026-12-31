@@ -131,8 +131,8 @@ jobs:
       - name: Build Web UI static bundle
         shell: cmd
         run: |
-          call npm install --no-audit --no-fund
-          call npm run build
+          call npm install --no-audit --no-fund --legacy-peer-deps || exit /b 1
+          call npm run build || exit /b 1
 
       - name: Assemble Portable ZIP, Scripts ZIP, and WebUI ZIP
         shell: python
