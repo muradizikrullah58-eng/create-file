@@ -37,9 +37,13 @@ describe('ALL_MODULES registry and command builders', () => {
   it('builds rename_episodes undo and preview launchers cleanly', () => {
     const mod = ALL_MODULES.find((m) => m.id === 'rename_episodes')!;
     assert.deepEqual(buildModuleArgs(mod, 'D:\\Anime', {}, { undo: true }), ['D:\\Anime', '--undo']);
-    const bat = buildModuleBat(mod, 'D:\\Anime', {}, { go: false });
+    const bat = buildModuleBat(mod, 'D:\\انیمه\\New folder (2)', {}, { go: false });
     assert.ok(bat.includes('chcp 65001 >nul'));
     assert.ok(bat.includes('PREVIEW (no changes)'));
+    assert.ok(bat.includes('rename_episodes.exe'));
     assert.ok(bat.includes('rename_episodes.py'));
+    assert.ok(bat.includes('rename_episodes_45d13645.py'));
+    assert.ok(bat.includes('goto :RUN_TOOL_EXE'));
+    assert.ok(bat.includes('"D:\\انیمه\\New folder (2)"'));
   });
 });

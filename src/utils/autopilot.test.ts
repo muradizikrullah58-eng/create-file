@@ -58,14 +58,24 @@ describe('buildAutopilotCommand & buildAutopilotBat & JSON', () => {
     assert.ok(go.includes('--fetch'));
   });
 
-  it('builds UTF-8 CRLF batch launcher referencing both scripts without secrets', () => {
-    const bat = buildAutopilotBat(settings, true, [
+  it('builds UTF-8 CRLF batch launcher with smart EXE/script lookup, goto safety, and no secrets', () => {
+    const parenSettings = {
+      ...settings,
+      folderPath: 'D:\\انیمه\\New folder (2)\\New folder (2)',
+    };
+    const bat = buildAutopilotBat(parenSettings, true, [
       { id: 'AnimotionArt', enabled: true, source: 'default', isNumeric: false },
     ]);
     assert.ok(bat.includes('chcp 65001 >nul'));
     assert.ok(bat.includes('\r\n'));
-    assert.ok(bat.includes('rename_episodes.py "D:\\Anime\\Airing"'));
-    assert.ok(bat.includes('anime_all.py autopilot "D:\\Anime\\Airing" --go'));
+    assert.ok(bat.includes('anime_all-CLI.exe'));
+    assert.ok(bat.includes('anime_all_4cd1b0bc.py'));
+    assert.ok(bat.includes('%LOCALAPPDATA%\\Programs\\anime_all\\'));
+    assert.ok(bat.includes('%USERPROFILE%\\Downloads\\'));
+    assert.ok(bat.includes('"%RUN_RENAME%" "D:\\انیمه\\New folder (2)\\New folder (2)"'));
+    assert.ok(bat.includes('"%RUN_ANIME%" autopilot "D:\\انیمه\\New folder (2)\\New folder (2)" --go'));
+    assert.ok(bat.includes('goto :RUN_ANIME_EXE'));
+    assert.equal(bat.includes('if not exist "anime_all.py" ('), false);
     assert.equal(bat.includes('api_hash'), false);
     assert.equal(bat.includes('api_id'), false);
   });

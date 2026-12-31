@@ -1,3 +1,5 @@
+import { buildWindowsExecLines, buildWindowsToolFinderLines } from './autopilot.ts';
+
 export type ModuleTool = 'anime_all' | 'rename_episodes';
 
 export type ModuleCategory = 'organize' | 'media' | 'telegram' | 'tools';
@@ -376,7 +378,8 @@ export function buildModuleBat(
   options: { go?: boolean; undo?: boolean; positional?: string } = {}
 ): string {
   const script = mod.tool === 'anime_all' ? 'anime_all.py' : 'rename_episodes.py';
-  const cmd = buildModuleCommandString(mod, folderPath, values, options);
+  const exeHint = mod.tool === 'anime_all' ? 'anime_all-CLI.exe' : 'rename_episodes.exe';
+  const argsString = buildModuleArgs(mod, folderPath, values, options).map(quoteCmd).join(' ');
   const modeLabel = options.undo ? 'UNDO' : options.go ? 'REAL RUN (--go)' : 'PREVIEW (no changes)';
 
   return [
@@ -386,12 +389,25 @@ export function buildModuleBat(
     'echo ======================================================',
     `echo   ${mod.id.toUpperCase()} - ${modeLabel}`,
     'echo ======================================================',
-    `if not exist "${script}" (`,
-    `  echo [ERROR] ${script} not found in this folder!`,
-    '  pause',
-    '  exit /b 1',
-    ')',
-    cmd,
+    ...buildWindowsToolFinderLines(mod.tool, 'RUN_TOOL'),
+    'if defined RUN_TOOL goto :TOOL_FOUND',
+    `echo [ERROR] ${script} / ${exeHint} not found!`,
+    'echo.',
+    `echo Put this .bat file next to ${script} (or ${exeHint}),`,
+    `echo OR drag ${script} / ${exeHint} into this window and press Enter:`,
+    'set /p "RUN_TOOL=Path (Enter to cancel): "',
+    'if not defined RUN_TOOL exit /b 1',
+    'set "RUN_TOOL=%RUN_TOOL:"=%"',
+    'if not exist "%RUN_TOOL%" goto :TOOL_BAD',
+    'goto :TOOL_FOUND',
+    ':TOOL_BAD',
+    'echo [ERROR] Selected file does not exist!',
+    'pause',
+    'exit /b 1',
+    ':TOOL_FOUND',
+    'echo Using: "%RUN_TOOL%"',
+    'echo.',
+    ...buildWindowsExecLines('RUN_TOOL', argsString, 'RUN_TOOL_EXE', 'TOOL_DONE'),
     'echo.',
     'echo Finished! Press any key to close.',
     'pause >nul',

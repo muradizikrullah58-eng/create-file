@@ -103,9 +103,27 @@ jobs:
         shell: cmd
         run: |
           pyinstaller --onefile --noconsole --clean --noconfirm --name anime_all-GUI --distpath release_bin ^
+            --paths build_stage ^
             --add-data "dist;dist" ^
             --add-data "build_stage\anime_all.py;scripts_src" ^
             --add-data "build_stage\rename_episodes.py;scripts_src" ^
+            --hidden-import=anime_all ^
+            --hidden-import=rename_episodes ^
+            --hidden-import=filecmp ^
+            --hidden-import=csv ^
+            --hidden-import=ctypes ^
+            --hidden-import=difflib ^
+            --hidden-import=hashlib ^
+            --hidden-import=html ^
+            --hidden-import=io ^
+            --hidden-import=unicodedata ^
+            --hidden-import=urllib.request ^
+            --hidden-import=urllib.parse ^
+            --hidden-import=urllib.error ^
+            --hidden-import=argparse ^
+            --hidden-import=dataclasses ^
+            --hidden-import=datetime ^
+            --hidden-import=uuid ^
             --hidden-import=telethon ^
             --hidden-import=telethon.sync ^
             --hidden-import=telethon.tl.types ^
@@ -116,23 +134,40 @@ jobs:
             --hidden-import=socks ^
             --hidden-import=tkinter ^
             --hidden-import=tkinter.filedialog ^
+            --hidden-import=tkinter.messagebox ^
+            --hidden-import=tkinter.ttk ^
             --collect-submodules=telethon ^
             desktop_app.py || exit /b 1
 
           pyinstaller --onefile --clean --noconfirm --name anime_all --distpath release_bin ^
-            --hidden-import=telethon ^
-            --hidden-import=telethon.sync ^
-            --hidden-import=telethon.tl.types ^
-            --hidden-import=telethon.tl.functions.channels ^
-            --hidden-import=telethon.errors ^
-            --hidden-import=PIL ^
-            --hidden-import=PIL.Image ^
-            --hidden-import=socks ^
+            --hidden-import=telethon --hidden-import=telethon.sync --hidden-import=telethon.tl.types ^
+            --hidden-import=telethon.tl.functions.channels --hidden-import=telethon.errors ^
+            --hidden-import=PIL --hidden-import=PIL.Image --hidden-import=socks ^
             --collect-submodules=telethon ^
             build_stage\anime_all.py || exit /b 1
 
           pyinstaller --onefile --clean --noconfirm --name rename_episodes --distpath release_bin ^
             build_stage\rename_episodes.py || exit /b 1
+
+      - name: Smoke-test frozen GUI worker imports
+        shell: python
+        run: |
+          import subprocess, sys
+          for tool in ("anime_all", "rename_episodes"):
+              r = subprocess.run(
+                  ["release_bin/anime_all-GUI.exe", "--worker", tool, "--help"],
+                  capture_output=True,
+                  text=True,
+                  encoding="utf-8",
+                  errors="replace",
+                  timeout=60,
+              )
+              if r.returncode != 0:
+                  print(f"[FAIL] {tool} exit={r.returncode}")
+                  print("STDOUT:", r.stdout)
+                  print("STDERR:", r.stderr)
+                  sys.exit(r.returncode)
+              print(f"[OK] {tool} worker loaded cleanly ({len(r.stdout)} chars).")
 
       - name: Assemble Portable GUI ZIP, CLI Scripts ZIP, and WebUI ZIP
         shell: python

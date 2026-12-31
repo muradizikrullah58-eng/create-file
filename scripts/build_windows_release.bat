@@ -52,9 +52,27 @@ copy /Y "public\assets\aistudio\rename_episodes_45d13645.py" "build_stage\rename
 echo.
 echo [2/4] Building windowed GUI EXE (no terminal!) + CLI fallback EXEs ...
 pyinstaller --onefile --noconsole --clean --noconfirm --name anime_all-GUI --distpath release_bin ^
+  --paths build_stage ^
   --add-data "dist;dist" ^
   --add-data "build_stage\anime_all.py;scripts_src" ^
   --add-data "build_stage\rename_episodes.py;scripts_src" ^
+  --hidden-import=anime_all ^
+  --hidden-import=rename_episodes ^
+  --hidden-import=filecmp ^
+  --hidden-import=csv ^
+  --hidden-import=ctypes ^
+  --hidden-import=difflib ^
+  --hidden-import=hashlib ^
+  --hidden-import=html ^
+  --hidden-import=io ^
+  --hidden-import=unicodedata ^
+  --hidden-import=urllib.request ^
+  --hidden-import=urllib.parse ^
+  --hidden-import=urllib.error ^
+  --hidden-import=argparse ^
+  --hidden-import=dataclasses ^
+  --hidden-import=datetime ^
+  --hidden-import=uuid ^
   --hidden-import=telethon ^
   --hidden-import=telethon.sync ^
   --hidden-import=telethon.tl.types ^
@@ -65,6 +83,8 @@ pyinstaller --onefile --noconsole --clean --noconfirm --name anime_all-GUI --dis
   --hidden-import=socks ^
   --hidden-import=tkinter ^
   --hidden-import=tkinter.filedialog ^
+  --hidden-import=tkinter.messagebox ^
+  --hidden-import=tkinter.ttk ^
   --collect-submodules=telethon ^
   desktop_app.py
 if errorlevel 1 exit /b 1

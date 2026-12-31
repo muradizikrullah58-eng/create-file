@@ -196,19 +196,47 @@ export function AutopilotPanel({
           </div>
         </div>
 
-        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs leading-6 text-amber-900">
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-          <span>
-            چون برنامه داخل مرورگر اجرا می‌شود، امکان تغییر مستقیم فایل‌های هارد دیسک وجود ندارد؛ با کلیک روی دکمه‌ی بالا یک فایل{' '}
-            <span dir="ltr" className="inline-block font-mono">
-              .bat
-            </span>{' '}
-            آماده دانلود می‌شود که با گذاشتن کنار{' '}
-            <span dir="ltr" className="inline-block font-mono">
-              anime_all.py
-            </span>{' '}
-            و دوبار کلیک، همه‌ی کارها را خودکار (با پشتیبانی کامل فارسی UTF-8) اجرا می‌کند.
-          </span>
+        <div className="flex flex-col gap-2.5 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs leading-6 text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              فایل{' '}
+              <span dir="ltr" className="inline-block font-mono">
+                .bat
+              </span>{' '}
+              به‌طور خودکار کنار خود، پوشه‌ی نصب{' '}
+              <span dir="ltr" className="inline-block font-mono">
+                anime_all-CLI.exe
+              </span>
+              ، <span dir="ltr" className="inline-block font-mono">Downloads</span> و{' '}
+              <span dir="ltr" className="inline-block font-mono">Desktop</span> دنبال{' '}
+              <span dir="ltr" className="inline-block font-mono">
+                anime_all.py
+              </span>{' '}
+              می‌گردد؛ اگر هنوز فایل اسکریپت را ندارید، از دکمه‌ی روبه‌رو دانلود کنید و کنار فایل{' '}
+              <span dir="ltr" className="inline-block font-mono">.bat</span> قرار دهید.
+            </span>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            <a
+              href="/assets/aistudio/anime_all_4cd1b0bc.py"
+              download="anime_all.py"
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-amber-950 transition-colors hover:bg-amber-100/60"
+            >
+              <Download className="h-3.5 w-3.5" />
+              دانلود <span dir="ltr" className="inline-block font-mono">anime_all.py</span>
+            </a>
+            {settings.includeRename && (
+              <a
+                href="/assets/aistudio/rename_episodes_45d13645.py"
+                download="rename_episodes.py"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-amber-950 transition-colors hover:bg-amber-100/60"
+              >
+                <Download className="h-3.5 w-3.5" />
+                دانلود <span dir="ltr" className="inline-block font-mono">rename_episodes.py</span>
+              </a>
+            )}
+          </div>
         </div>
       </section>
 

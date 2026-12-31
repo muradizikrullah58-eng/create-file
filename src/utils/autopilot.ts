@@ -281,9 +281,84 @@ export function buildAutopilotJson(settings: AutopilotSettings): string {
   );
 }
 
+/** Build raw arguments string (without python script prefix) matching anime_all.py CLI options. */
+function buildAutopilotArgsString(settings: AutopilotSettings, go: boolean): string {
+  const parts: string[] = ['autopilot'];
+  const folder = settings.folderPath.trim();
+  if (folder) {
+    parts.push(quoteCmdArg(folder));
+  }
+  if (go) {
+    parts.push('--go');
+  }
+  if (settings.newIn.trim()) {
+    parts.push('--new-in', quoteCmdArg(settings.newIn.trim()));
+  }
+  parts.push(settings.dupes ? '--dupes' : '--no-dupes');
+  parts.push(settings.fetch ? '--fetch' : '--no-fetch');
+  return parts.join(' ');
+}
+
+/**
+ * Generate Windows CMD lines that auto-locate anime_all or rename_episodes
+ * (both compiled EXEs and raw/hashed .py scripts) across common locations.
+ * Uses plain `if exist` + `set` without nested parentheses blocks so paths like
+ * `D:\انیمه\New folder (2)\...` never break CMD parsing.
+ */
+export function buildWindowsToolFinderLines(
+  tool: 'anime_all' | 'rename_episodes',
+  varName: string
+): string[] {
+  const names =
+    tool === 'anime_all'
+      ? ['anime_all-CLI.exe', 'anime_all.exe', 'anime_all.py', 'anime_all_4cd1b0bc.py']
+      : ['rename_episodes.exe', 'rename_episodes.py', 'rename_episodes_45d13645.py'];
+
+  const dirs = [
+    '%~dp0',
+    '%LOCALAPPDATA%\\Programs\\anime_all\\',
+    '%USERPROFILE%\\Downloads\\',
+    '%USERPROFILE%\\Desktop\\',
+  ];
+
+  const lines: string[] = [`set "${varName}="`];
+  let first = true;
+  for (const dir of dirs) {
+    for (const name of names) {
+      const prefix = first ? '' : `if not defined ${varName} `;
+      lines.push(`${prefix}if exist "${dir}${name}" set "${varName}=${dir}${name}"`);
+      first = false;
+    }
+  }
+  return lines;
+}
+
+/**
+ * Generate safe goto-based CMD execution lines for an EXE or Python script.
+ * Avoids `if (...) else (...)` so parentheses in user folder paths are completely safe.
+ */
+export function buildWindowsExecLines(
+  varName: string,
+  argsString: string,
+  exeLabel: string,
+  doneLabel: string
+): string[] {
+  const trimmedArgs = argsString.trim();
+  const suffix = trimmedArgs ? ` ${trimmedArgs}` : '';
+  return [
+    `if /i "%${varName}:~-4%"==".exe" goto :${exeLabel}`,
+    `python "%${varName}%"${suffix}`,
+    `goto :${doneLabel}`,
+    `:${exeLabel}`,
+    `"%${varName}%"${suffix}`,
+    `:${doneLabel}`,
+  ];
+}
+
 /**
  * Build a ready-to-double-click Windows UTF-8 (.bat) launcher for one-click execution.
- * Never embeds api_id/api_hash; uses the user's existing telegram_config.json safely.
+ * Auto-locates anime_all-CLI.exe, anime_all.exe, anime_all.py, or anime_all_4cd1b0bc.py
+ * (with drag-and-drop fallback). Never embeds api_id/api_hash.
  */
 export function buildAutopilotBat(
   settings: AutopilotSettings,
@@ -292,10 +367,8 @@ export function buildAutopilotBat(
 ): string {
   const activeCount = channels.filter((c) => c.enabled).length;
   const folder = settings.folderPath.trim();
-  const cmd = buildAutopilotCommand(settings, go);
-  const renameCmd = folder
-    ? `python rename_episodes.py ${quoteCmdArg(folder)}`
-    : 'python rename_episodes.py';
+  const autopilotArgs = buildAutopilotArgsString(settings, go);
+  const renameArgs = folder ? quoteCmdArg(folder) : '';
 
   const lines = [
     '@echo off',
@@ -309,28 +382,42 @@ export function buildAutopilotBat(
     folder ? `echo   Target folder: ${folder}` : 'echo   Target folder: (current folder beside script)',
     'echo ======================================================',
     'echo.',
-    'if not exist "anime_all.py" (',
-    '  echo [ERROR] anime_all.py not found in this folder!',
-    '  echo Put this .bat file next to anime_all.py and run again.',
-    '  pause',
-    '  exit /b 1',
-    ')',
+    ...buildWindowsToolFinderLines('anime_all', 'RUN_ANIME'),
+    'if defined RUN_ANIME goto :ANIME_FOUND',
+    'echo [ERROR] anime_all.py / anime_all-CLI.exe not found!',
+    'echo.',
+    'echo Put this .bat file next to anime_all.py (or anime_all-CLI.exe),',
+    'echo OR drag anime_all.py / anime_all-CLI.exe into this window and press Enter:',
+    'set /p "RUN_ANIME=Path (Enter to cancel): "',
+    'if not defined RUN_ANIME exit /b 1',
+    'set "RUN_ANIME=%RUN_ANIME:"=%"',
+    'if not exist "%RUN_ANIME%" goto :ANIME_BAD',
+    'goto :ANIME_FOUND',
+    ':ANIME_BAD',
+    'echo [ERROR] Selected file does not exist!',
+    'pause',
+    'exit /b 1',
+    ':ANIME_FOUND',
+    'echo Using: "%RUN_ANIME%"',
+    'echo.',
   ];
 
   if (settings.includeRename) {
     lines.push(
-      'if exist "rename_episodes.py" (',
-      '  echo [1/2] Running rename_episodes.py ...',
-      `  ${renameCmd}`,
-      ') else (',
-      '  echo [SKIP] rename_episodes.py not found beside this file.',
-      ')',
-      'echo [2/2] Running anime_all.py autopilot ...'
+      ...buildWindowsToolFinderLines('rename_episodes', 'RUN_RENAME'),
+      'if not defined RUN_RENAME goto :SKIP_RENAME',
+      'echo [1/2] Running rename_episodes ...',
+      ...buildWindowsExecLines('RUN_RENAME', renameArgs, 'RUN_RENAME_EXE', 'RENAME_DONE'),
+      'echo [2/2] Running anime_all autopilot ...',
+      'goto :AFTER_RENAME_CHECK',
+      ':SKIP_RENAME',
+      'echo [SKIP] rename_episodes.py / rename_episodes.exe not found.',
+      ':AFTER_RENAME_CHECK'
     );
   }
 
   lines.push(
-    cmd,
+    ...buildWindowsExecLines('RUN_ANIME', autopilotArgs, 'RUN_ANIME_EXE', 'ALL_DONE'),
     'echo.',
     'echo Finished! Press any key to close.',
     'pause >nul',

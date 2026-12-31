@@ -40,6 +40,37 @@ ALLOWED_ANIME_COMMANDS = {
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
 
+def _pyinstaller_runtime_imports() -> None:
+    """Never called; keeps PyInstaller from dropping modules loaded dynamically via importlib."""
+    import argparse  # noqa: F401
+    import collections  # noqa: F401
+    import csv  # noqa: F401
+    import ctypes  # noqa: F401
+    import dataclasses  # noqa: F401
+    import datetime  # noqa: F401
+    import difflib  # noqa: F401
+    import filecmp  # noqa: F401
+    import hashlib  # noqa: F401
+    import html  # noqa: F401
+    import io  # noqa: F401
+    import re  # noqa: F401
+    import unicodedata  # noqa: F401
+    import urllib.error  # noqa: F401
+    import urllib.parse  # noqa: F401
+    import urllib.request  # noqa: F401
+    import uuid  # noqa: F401
+    import tkinter  # noqa: F401
+    from tkinter import filedialog, messagebox, ttk  # noqa: F401
+    import PIL  # noqa: F401
+    from PIL import Image  # noqa: F401
+    import socks  # noqa: F401
+    import telethon  # noqa: F401
+    import telethon.sync  # noqa: F401
+    import telethon.errors  # noqa: F401
+    import telethon.tl.types  # noqa: F401
+    import telethon.tl.functions.channels  # noqa: F401
+
+
 def resource_root() -> Path:
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
         return Path(sys._MEIPASS)
