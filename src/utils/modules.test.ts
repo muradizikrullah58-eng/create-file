@@ -34,9 +34,10 @@ describe('ALL_MODULES registry and command builders', () => {
     assert.equal(cmd, 'python anime_all.py missing 2026 "D:\\Anime" --upcoming');
   });
 
-  it('builds rename_episodes undo and preview launchers cleanly', () => {
+  it('builds rename_episodes undo, console go, and preview launchers cleanly', () => {
     const mod = ALL_MODULES.find((m) => m.id === 'rename_episodes')!;
     assert.deepEqual(buildModuleArgs(mod, 'D:\\Anime', {}, { undo: true }), ['D:\\Anime', '--undo']);
+    assert.deepEqual(buildModuleArgs(mod, 'D:\\Anime', {}, { go: true }), ['D:\\Anime', '--console']);
     const bat = buildModuleBat(mod, 'D:\\انیمه\\New folder (2)', {}, { go: false });
     assert.ok(bat.includes('chcp 65001 >nul'));
     assert.ok(bat.includes('PREVIEW (no changes)'));

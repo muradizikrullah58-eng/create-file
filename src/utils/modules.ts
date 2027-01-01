@@ -316,7 +316,7 @@ export function buildModuleArgs(
     const folder = folderPath.trim();
     if (folder) args.push(folder);
     if (options.undo) args.push('--undo');
-    else if (options.go) args.push('--yes');
+    else if (options.go) args.push('--console');
     return args;
   }
 

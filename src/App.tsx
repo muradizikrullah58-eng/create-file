@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type InputHTMLAttributes } from 'react';
-import { ListPlus, Layers } from 'lucide-react';
+import { Globe, ListPlus } from 'lucide-react';
 import { AddChannelBar } from './components/AddChannelBar';
 import { AutopilotPanel } from './components/AutopilotPanel';
 import { BulkAddModal } from './components/BulkAddModal';
@@ -34,6 +34,7 @@ import {
   type OpaqueConfigMeta,
 } from './utils/channels';
 import {
+  fetchDesktopAutopilot,
   fetchDesktopChannels,
   fetchDesktopJob,
   fetchDesktopStatus,
@@ -45,6 +46,17 @@ import {
   type DesktopJobState,
 } from './utils/desktopApi';
 import {
+  APP_LOGO_PATH,
+  DISABLED_MODULES_STORAGE_KEY,
+  LANG_STORAGE_KEY,
+  UI_COPY,
+  formatNum,
+  getLangDir,
+  loadDisabledModules,
+  loadStoredLang,
+  type Lang,
+} from './utils/i18n';
+import {
   applyLocalFileActions,
   normalizeFolderEntries,
   readDirectoryHandleEntries,
@@ -54,7 +66,7 @@ import {
   type LocalFileRef,
   type LocalRunResult,
 } from './utils/localEngine';
-import type { ModuleDefinition, ModuleOptionValues } from './utils/modules';
+import { ALL_MODULES, type ModuleDefinition, type ModuleOptionValues } from './utils/modules';
 
 type ActiveTab = 'channels' | 'modules' | 'autopilot' | 'export' | 'guide';
 
@@ -100,6 +112,16 @@ function triggerDownload(filename: string, content: string, mime: string) {
 }
 
 export default function App() {
+  const [lang, setLang] = useState<Lang>(() => {
+    try {
+      return loadStoredLang(window.localStorage.getItem(LANG_STORAGE_KEY));
+    } catch {
+      return 'fa';
+    }
+  });
+  const isEn = lang === 'en';
+  const copy = UI_COPY[lang];
+
   const [activeTab, setActiveTab] = useState<ActiveTab>('channels');
   const [channels, setChannels] = useState<ChannelItem[]>(() => {
     try {
@@ -125,6 +147,13 @@ export default function App() {
       return { ...DEFAULT_AUTOPILOT_SETTINGS };
     }
   });
+  const [disabledModules, setDisabledModules] = useState<string[]>(() => {
+    try {
+      return loadDisabledModules(window.localStorage.getItem(DISABLED_MODULES_STORAGE_KEY));
+    } catch {
+      return [];
+    }
+  });
 
   const [bulkOpen, setBulkOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ChannelItem | null>(null);
@@ -148,6 +177,32 @@ export default function App() {
     message: string;
   } | null>(null);
 
+  // Sync HTML lang, dir, title, and persist chosen language
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = getLangDir(lang);
+    document.title = isEn
+      ? 'anime_all — Smart Media Archive Manager'
+      : 'مدیریت رسانه anime_all';
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+  }, [lang, isEn]);
+
+  // Persist disabled modules list
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        DISABLED_MODULES_STORAGE_KEY,
+        JSON.stringify(disabledModules)
+      );
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+  }, [disabledModules]);
+
   // Detect native desktop GUI runner (anime_all-GUI.exe) once on mount
   useEffect(() => {
     let cancelled = false;
@@ -155,10 +210,21 @@ export default function App() {
       const status = await fetchDesktopStatus();
       if (!status || cancelled) return;
       setDesktopMode(true);
-      const diskChannels = await fetchDesktopChannels();
+      const [diskChannels, diskAutopilot] = await Promise.all([
+        fetchDesktopChannels(),
+        fetchDesktopAutopilot(),
+      ]);
       if (!cancelled && diskChannels) {
         setChannels(diskChannels);
         setBaseline(diskChannels.map((c) => ({ ...c })));
+      }
+      if (!cancelled && diskAutopilot) {
+        setAutopilotSettings((prev) => ({
+          ...prev,
+          newIn: typeof diskAutopilot.new_in === 'string' ? diskAutopilot.new_in : prev.newIn,
+          dupes: typeof diskAutopilot.dupes === 'boolean' ? diskAutopilot.dupes : prev.dupes,
+          fetch: typeof diskAutopilot.fetch === 'boolean' ? diskAutopilot.fetch : prev.fetch,
+        }));
       }
       if (!cancelled) setDesktopLoaded(true);
     })();
@@ -228,44 +294,54 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  const handleToggleModuleEnabled = useCallback((moduleId: string) => {
+    setDisabledModules((prev) =>
+      prev.includes(moduleId) ? prev.filter((id) => id !== moduleId) : [...prev, moduleId]
+    );
+  }, []);
+
+  const handleSetAllModulesEnabled = useCallback((enabled: boolean) => {
+    setDisabledModules(enabled ? [] : ALL_MODULES.map((m) => m.id));
+  }, []);
+
   const handlePickNativeFolder = useCallback(async () => {
     const selected = await pickFolderNative(autopilotSettings.folderPath);
     if (selected) {
       setAutopilotSettings((prev) => ({ ...prev, folderPath: selected }));
-      setToast(`پوشه انتخاب شد: ${selected}`);
+      setToast(isEn ? `Folder selected: ${selected}` : `پوشه انتخاب شد: ${selected}`);
     }
-  }, [autopilotSettings.folderPath]);
+  }, [autopilotSettings.folderPath, isEn]);
 
   const handleRunDesktopModule = useCallback(
     async (mod: ModuleDefinition, args: string[]) => {
       const res = await runDesktopModule(mod.tool, args);
       if (!res.ok) {
-        setToast(res.message ?? 'امکان اجرای ماژول وجود ندارد.');
+        setToast(res.message ?? (isEn ? 'Unable to run this module.' : 'امکان اجرای ماژول وجود ندارد.'));
         return;
       }
       const snap = await fetchDesktopJob();
       if (snap) setDesktopJob(snap);
-      setToast(`ماژول «${mod.title}» شروع شد.`);
+      setToast(isEn ? `Started "${mod.id}".` : `ماژول «${mod.title}» شروع شد.`);
     },
-    []
+    [isEn]
   );
 
   const handleStopDesktopJob = useCallback(async () => {
     await stopDesktopJob();
     const snap = await fetchDesktopJob();
     if (snap) setDesktopJob(snap);
-    setToast('درخواست توقف عملیات ارسال شد.');
-  }, []);
+    setToast(isEn ? 'Stop request sent.' : 'درخواست توقف عملیات ارسال شد.');
+  }, [isEn]);
 
   const handleDownloadModuleBat = useCallback((filename: string, content: string) => {
     triggerDownload(filename, content, 'application/x-bat;charset=utf-8');
-    setToast(`فایل ${filename} دانلود شد.`);
-  }, []);
+    setToast(isEn ? `Downloaded ${filename}.` : `فایل ${filename} دانلود شد.`);
+  }, [isEn]);
 
   const handleDownloadCsv = useCallback((filename: string, content: string) => {
     triggerDownload(filename, content, 'text/csv;charset=utf-8');
-    setToast(`گزارش ${filename} دانلود شد.`);
-  }, []);
+    setToast(isEn ? `Downloaded ${filename}.` : `گزارش ${filename} دانلود شد.`);
+  }, [isEn]);
 
   const handlePickAnyFolder = useCallback(async () => {
     if (desktopMode) {
@@ -288,7 +364,11 @@ export default function App() {
         setPickedFiles(files);
         setLocalResult(null);
         setLocalRunning(false);
-        setToast(`پوشه «${handle.name}» با ${files.length.toLocaleString('fa-IR')} فایل بارگذاری شد.`);
+        setToast(
+          isEn
+            ? `Loaded "${handle.name}" (${formatNum(files.length, lang)} files).`
+            : `پوشه «${handle.name}» با ${formatNum(files.length, lang)} فایل بارگذاری شد.`
+        );
         return;
       } catch (err) {
         setLocalRunning(false);
@@ -298,7 +378,7 @@ export default function App() {
     }
 
     hiddenDirInputRef.current?.click();
-  }, [desktopMode, handlePickNativeFolder]);
+  }, [desktopMode, handlePickNativeFolder, isEn, lang]);
 
   const handleHiddenDirChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
@@ -313,11 +393,15 @@ export default function App() {
     }));
     const { rootName, files } = normalizeFolderEntries(entries);
     setPickedDirHandle(null);
-    setPickedFolderName(rootName || 'پوشه‌ی انتخاب‌شده');
+    setPickedFolderName(rootName || (isEn ? 'Selected folder' : 'پوشه‌ی انتخاب‌شده'));
     setPickedFiles(files);
     setLocalResult(null);
-    setToast(`پوشه «${rootName || 'انتخاب‌شده'}» با ${files.length.toLocaleString('fa-IR')} فایل بارگذاری شد.`);
-  }, []);
+    setToast(
+      isEn
+        ? `Loaded "${rootName || 'folder'}" (${formatNum(files.length, lang)} files).`
+        : `پوشه «${rootName || 'انتخاب‌شده'}» با ${formatNum(files.length, lang)} فایل بارگذاری شد.`
+    );
+  }, [isEn, lang]);
 
   const refreshHandleAfterWrite = useCallback(async (handle: DirectoryHandleLike) => {
     const entries = await readDirectoryHandleEntries(handle);
@@ -339,11 +423,17 @@ export default function App() {
           lines: [
             ...res.lines,
             '',
-            `>>> اعمال واقعی: ${exec.applied} موفق | ${exec.failed} ناموفق`,
+            isEn
+              ? `>>> Applied: ${exec.applied} succeeded | ${exec.failed} failed`
+              : `>>> اعمال واقعی: ${exec.applied} موفق | ${exec.failed} ناموفق`,
             ...exec.logs,
           ],
         });
-        setToast(`${exec.applied} تغییر واقعی روی پوشه اعمال شد.`);
+        setToast(
+          isEn
+            ? `Applied ${exec.applied} real changes to your folder.`
+            : `${exec.applied} تغییر واقعی روی پوشه اعمال شد.`
+        );
         return;
       }
 
@@ -353,23 +443,25 @@ export default function App() {
           lines: [
             ...res.lines,
             '',
-            '>>> پیش‌نمایش و گزارش کامل آماده شد. برای تغییر مستقیم فایل‌ها روی دیسک، پوشه را در Chrome/Edge با دسترسی تغییر باز کنید یا برنامه‌ی دسکتاپ anime_all-GUI.exe را اجرا نمایید.',
+            isEn
+              ? '>>> Preview and report ready. To apply changes directly to disk, open the folder in Chrome/Edge with write access or use anime_all-GUI.exe.'
+              : '>>> پیش‌نمایش و گزارش کامل آماده شد. برای تغییر مستقیم فایل‌ها روی دیسک، پوشه را در Chrome/Edge با دسترسی تغییر باز کنید یا برنامه‌ی دسکتاپ anime_all-GUI.exe را اجرا نمایید.',
           ],
         });
-        setToast('نتیجه‌ی کامل آماده شد.');
+        setToast(isEn ? 'Full report is ready.' : 'نتیجه‌ی کامل آماده شد.');
         return;
       }
 
       setLocalResult(res);
-      setToast('اجرا با موفقیت انجام شد.');
+      setToast(isEn ? 'Completed successfully.' : 'اجرا با موفقیت انجام شد.');
     },
-    [pickedDirHandle, refreshHandleAfterWrite]
+    [pickedDirHandle, refreshHandleAfterWrite, isEn]
   );
 
   const handleRunLocalAutopilot = useCallback(
     async (mode: 'preview' | 'go') => {
       if (pickedFiles.length === 0) {
-        setToast('ابتدا یک پوشه انتخاب کنید.');
+        setToast(isEn ? 'Choose a folder first.' : 'ابتدا یک پوشه انتخاب کنید.');
         void handlePickAnyFolder();
         return;
       }
@@ -377,16 +469,22 @@ export default function App() {
       try {
         const res = await runLocalAutopilot(pickedFiles, {
           mode,
+          auto: autopilotSettings.auto,
+          fixnames: autopilotSettings.fixnames,
           dupes: autopilotSettings.dupes,
+          covers: autopilotSettings.covers,
+          episodes: autopilotSettings.episodes,
           fetch: autopilotSettings.fetch,
+          clean: autopilotSettings.clean,
           includeRename: autopilotSettings.includeRename,
+          lang,
         });
         await executeLocalResult(res, mode, false);
       } finally {
         setLocalRunning(false);
       }
     },
-    [pickedFiles, autopilotSettings, executeLocalResult, handlePickAnyFolder]
+    [pickedFiles, autopilotSettings, executeLocalResult, handlePickAnyFolder, isEn, lang]
   );
 
   const handleRunAutopilotAction = useCallback(
@@ -400,17 +498,17 @@ export default function App() {
         args.push(autopilotSettings.fetch ? '--fetch' : '--no-fetch');
         const res = await runDesktopModule('anime_all', args);
         if (!res.ok) {
-          setToast(res.message ?? 'امکان اجرای عملیات وجود ندارد.');
+          setToast(res.message ?? (isEn ? 'Unable to start operation.' : 'امکان اجرای عملیات وجود ندارد.'));
           return;
         }
         const snap = await fetchDesktopJob();
         if (snap) setDesktopJob(snap);
-        setToast('اجرای همه‌کاره شروع شد.');
+        setToast(isEn ? 'Autopilot started.' : 'اجرای همه‌کاره شروع شد.');
         return;
       }
       await handleRunLocalAutopilot(mode);
     },
-    [desktopMode, autopilotSettings, handleRunLocalAutopilot]
+    [desktopMode, autopilotSettings, handleRunLocalAutopilot, isEn]
   );
 
   const handleRunLocalModule = useCallback(
@@ -420,9 +518,13 @@ export default function App() {
           setLocalResult({
             moduleId: 'rename_episodes',
             mode: 'undo',
-            lines: ['تغییر نام اخیری برای برگرداندن ثبت نشده است.'],
+            lines: [
+              isEn
+                ? 'No recent rename operations recorded to undo.'
+                : 'تغییر نام اخیری برای برگرداندن ثبت نشده است.',
+            ],
             items: [],
-            summary: [{ label: 'تغییرات قابل بازگشت', value: '0' }],
+            summary: [{ label: isEn ? 'Undoable items' : 'تغییرات قابل بازگشت', value: '0' }],
           });
           return;
         }
@@ -432,7 +534,7 @@ export default function App() {
             kind: 'rename' as const,
             source: op.from,
             target: op.to,
-            reason: 'بازگردانی به نام قبلی',
+            reason: isEn ? 'Restore previous name' : 'بازگردانی به نام قبلی',
           }));
           const exec = await applyLocalFileActions(pickedDirHandle, undoItems, false);
           setLocalUndoOps([]);
@@ -440,9 +542,14 @@ export default function App() {
           setLocalResult({
             moduleId: 'rename_episodes',
             mode: 'undo',
-            lines: [`>>> بازگردانی ${exec.applied} فایل به نام قبلی انجام شد.`, ...exec.logs],
+            lines: [
+              isEn
+                ? `>>> Restored ${exec.applied} files to their previous names.`
+                : `>>> بازگردانی ${exec.applied} فایل به نام قبلی انجام شد.`,
+              ...exec.logs,
+            ],
             items: undoItems,
-            summary: [{ label: 'برگردانده‌شده', value: String(exec.applied) }],
+            summary: [{ label: isEn ? 'Restored' : 'برگردانده‌شده', value: String(exec.applied) }],
           });
         } finally {
           setLocalRunning(false);
@@ -454,7 +561,7 @@ export default function App() {
         pickedFiles.length === 0 &&
         !['fetch', 'airing', 'missing', 'marveldc', 'sites'].includes(mod.id)
       ) {
-        setToast('ابتدا یک پوشه انتخاب کنید.');
+        setToast(isEn ? 'Choose a folder first.' : 'ابتدا یک پوشه انتخاب کنید.');
         void handlePickAnyFolder();
         return;
       }
@@ -462,10 +569,16 @@ export default function App() {
       setLocalRunning(true);
       try {
         const res = await runLocalModule(mod.id, pickedFiles, mode, {
-          dupes: Boolean(values.dupes ?? true),
-          fetch: Boolean(values.fetch ?? true),
+          auto: autopilotSettings.auto,
+          fixnames: autopilotSettings.fixnames,
+          dupes: Boolean(values.dupes ?? autopilotSettings.dupes),
+          covers: autopilotSettings.covers,
+          episodes: autopilotSettings.episodes,
+          fetch: Boolean(values.fetch ?? autopilotSettings.fetch),
+          clean: autopilotSettings.clean,
           deleteDups: Boolean(values.delete_dups ?? false),
           includeRename: autopilotSettings.includeRename,
+          lang,
         });
         await executeLocalResult(res, mode, Boolean(values.delete_dups ?? false));
       } finally {
@@ -476,10 +589,12 @@ export default function App() {
       pickedFiles,
       pickedDirHandle,
       localUndoOps,
-      autopilotSettings.includeRename,
+      autopilotSettings,
       executeLocalResult,
       handlePickAnyFolder,
       refreshHandleAfterWrite,
+      isEn,
+      lang,
     ]
   );
 
@@ -496,8 +611,12 @@ export default function App() {
         isNumeric,
       },
     ]);
-    setToast(`کانال ${formatChannelDisplay(normalizedId)} به لیست اضافه شد.`);
-  }, []);
+    setToast(
+      isEn
+        ? `Added ${formatChannelDisplay(normalizedId)}.`
+        : `کانال ${formatChannelDisplay(normalizedId)} به لیست اضافه شد.`
+    );
+  }, [isEn]);
 
   const handleBulkApply = useCallback((entries: BulkEntry[]) => {
     setChannels((prev) => {
@@ -516,8 +635,12 @@ export default function App() {
       }
       return next;
     });
-    setToast(`${entries.length} کانال جدید با موفقیت افزوده شد.`);
-  }, []);
+    setToast(
+      isEn
+        ? `Added ${entries.length} new channels.`
+        : `${entries.length} کانال جدید با موفقیت افزوده شد.`
+    );
+  }, [isEn]);
 
   const handleToggle = useCallback((id: string) => {
     setChannels((prev) =>
@@ -534,15 +657,23 @@ export default function App() {
     const target = pendingDelete;
     setChannels((prev) => prev.filter((c) => c.id !== target.id));
     setPendingDelete(null);
-    setToast(`کانال ${formatChannelDisplay(target.id)} از لیست حذف شد.`);
-  }, [pendingDelete]);
+    setToast(
+      isEn
+        ? `Removed ${formatChannelDisplay(target.id)}.`
+        : `کانال ${formatChannelDisplay(target.id)} از لیست حذف شد.`
+    );
+  }, [pendingDelete, isEn]);
 
   const handleConfirmReset = useCallback(() => {
     const defaults = createDefaultChannels();
     setChannels(defaults);
     setResetOpen(false);
-    setToast('لیست کانال‌ها به ۲۶ کانال پیش‌فرض (با اولویت AnimotionArt) بازگردانده شد.');
-  }, []);
+    setToast(
+      isEn
+        ? 'Restored 26 default channels (AnimotionArt first).'
+        : 'لیست کانال‌ها به ۲۶ کانال پیش‌فرض (با اولویت AnimotionArt) بازگردانده شد.'
+    );
+  }, [isEn]);
 
   const handleExportJson = useCallback(
     (includeDisabledKey: boolean) => {
@@ -554,11 +685,13 @@ export default function App() {
       setBaseline(channels.map((c) => ({ ...c })));
       setImportFeedback({
         type: 'success',
-        message: 'فایل telegram_config.json با موفقیت آماده و دانلود شد.',
+        message: isEn
+          ? 'telegram_config.json exported successfully.'
+          : 'فایل telegram_config.json با موفقیت آماده و دانلود شد.',
       });
-      setToast('خروجی telegram_config.json دانلود شد.');
+      setToast(isEn ? 'Downloaded telegram_config.json.' : 'خروجی telegram_config.json دانلود شد.');
     },
-    [channels, meta]
+    [channels, meta, isEn]
   );
 
   const handleExportTxt = useCallback(
@@ -567,11 +700,11 @@ export default function App() {
       triggerDownload('channels.txt', content, 'text/plain;charset=utf-8');
       setImportFeedback({
         type: 'success',
-        message: 'فایل channels.txt دانلود شد.',
+        message: isEn ? 'channels.txt downloaded.' : 'فایل channels.txt دانلود شد.',
       });
-      setToast('خروجی channels.txt دانلود شد.');
+      setToast(isEn ? 'Downloaded channels.txt.' : 'خروجی channels.txt دانلود شد.');
     },
-    [channels]
+    [channels, isEn]
   );
 
   const handleDownloadAutopilotBat = useCallback(
@@ -581,19 +714,21 @@ export default function App() {
       triggerDownload(filename, content, 'application/x-bat;charset=utf-8');
       setAutopilotGoOpen(false);
       setToast(
-        go
-          ? 'فایل اجرای همه‌کاره واقعی (run_autopilot_go.bat) دانلود شد.'
-          : 'فایل پیش‌نمایش یک‌کلیک (run_autopilot_preview.bat) دانلود شد.'
+        isEn
+          ? `Downloaded ${filename}.`
+          : go
+            ? 'فایل اجرای همه‌کاره واقعی (run_autopilot_go.bat) دانلود شد.'
+            : 'فایل پیش‌نمایش یک‌کلیک (run_autopilot_preview.bat) دانلود شد.'
       );
     },
-    [autopilotSettings, channels]
+    [autopilotSettings, channels, isEn]
   );
 
   const handleDownloadAutopilotJson = useCallback(() => {
     const content = buildAutopilotJson(autopilotSettings);
     triggerDownload('autopilot.json', content, 'application/json;charset=utf-8');
-    setToast('فایل autopilot.json دانلود شد.');
-  }, [autopilotSettings]);
+    setToast(isEn ? 'Downloaded autopilot.json.' : 'فایل autopilot.json دانلود شد.');
+  }, [autopilotSettings, isEn]);
 
   const handleImportFile = useCallback(
     (filename: string, content: string) => {
@@ -601,7 +736,7 @@ export default function App() {
       if (!parsed.ok || !parsed.channels || !parsed.format) {
         setImportFeedback({
           type: 'error',
-          message: parsed.error ?? 'فایل انتخاب‌شده قابل پردازش نیست.',
+          message: parsed.error ?? (isEn ? 'Could not parse the selected file.' : 'فایل انتخاب‌شده قابل پردازش نیست.'),
         });
         return;
       }
@@ -610,7 +745,9 @@ export default function App() {
         const activeCount = parsed.channels.filter((c) => c.enabled).length;
         const disabledCount = parsed.channels.length - activeCount;
         const authNote = parsed.hasPreservedAuthFields
-          ? ' فیلدهای احراز هویت موجود در فایل نیز به‌صورت مخفی برای خروجی بعدی ذخیره می‌شوند.'
+          ? isEn
+            ? ' Existing auth fields are preserved silently on export.'
+            : ' فیلدهای احراز هویت موجود در فایل نیز به‌صورت مخفی برای خروجی بعدی ذخیره می‌شوند.'
           : '';
         setPendingImport({
           format: 'json',
@@ -618,7 +755,9 @@ export default function App() {
           channels: parsed.channels,
           meta: parsed.meta,
           hasPreservedAuthFields: parsed.hasPreservedAuthFields,
-          summaryText: `فایل «${filename}» شامل ${activeCount} کانال فعال${disabledCount > 0 ? ` و ${disabledCount} کانال غیرفعال` : ''} است. با تأیید، لیست فعلی با این لیست جایگزین می‌شود.${authNote}`,
+          summaryText: isEn
+            ? `"${filename}" contains ${activeCount} active${disabledCount > 0 ? ` and ${disabledCount} disabled` : ''} channels. Replace your current list?${authNote}`
+            : `فایل «${filename}» شامل ${activeCount} کانال فعال${disabledCount > 0 ? ` و ${disabledCount} کانال غیرفعال` : ''} است. با تأیید، لیست فعلی با این لیست جایگزین می‌شود.${authNote}`,
         });
         return;
       }
@@ -627,7 +766,9 @@ export default function App() {
       if (!report || report.valid.length === 0) {
         setImportFeedback({
           type: 'error',
-          message: `در فایل «${filename}» کانال معتبر جدیدی پیدا نشد (تکراری: ${report?.duplicates.length ?? 0}، ربات: ${report?.bots.length ?? 0}، نامعتبر: ${report?.invalid.length ?? 0}).`,
+          message: isEn
+            ? `No new valid channels found in "${filename}" (duplicates: ${report?.duplicates.length ?? 0}, bots: ${report?.bots.length ?? 0}, invalid: ${report?.invalid.length ?? 0}).`
+            : `در فایل «${filename}» کانال معتبر جدیدی پیدا نشد (تکراری: ${report?.duplicates.length ?? 0}، ربات: ${report?.bots.length ?? 0}، نامعتبر: ${report?.invalid.length ?? 0}).`,
         });
         return;
       }
@@ -636,10 +777,12 @@ export default function App() {
         format: 'txt',
         filename,
         channels: parsed.channels,
-        summaryText: `در فایل «${filename}»، ${report.valid.length} کانال معتبر جدید پیدا شد (تکراری: ${report.duplicates.length}، ربات ردشده: ${report.bots.length}، نامعتبر: ${report.invalid.length}). آیا به لیست فعلی اضافه شوند؟`,
+        summaryText: isEn
+          ? `Found ${report.valid.length} new valid channels in "${filename}" (duplicates: ${report.duplicates.length}, bots skipped: ${report.bots.length}, invalid: ${report.invalid.length}). Add to your list?`
+          : `در فایل «${filename}»، ${report.valid.length} کانال معتبر جدید پیدا شد (تکراری: ${report.duplicates.length}، ربات ردشده: ${report.bots.length}، نامعتبر: ${report.invalid.length}). آیا به لیست فعلی اضافه شوند؟`,
       });
     },
-    [existingIds]
+    [existingIds, isEn]
   );
 
   const handleConfirmImport = useCallback(() => {
@@ -652,9 +795,11 @@ export default function App() {
       }
       setImportFeedback({
         type: 'success',
-        message: `لیست کانال‌ها از «${pendingImport.filename}» بارگذاری شد.${pendingImport.hasPreservedAuthFields ? ' اطلاعات اتصال به‌صورت مخفی حفظ شده‌اند.' : ''}`,
+        message: isEn
+          ? `Imported channels from "${pendingImport.filename}".${pendingImport.hasPreservedAuthFields ? ' Auth fields preserved silently.' : ''}`
+          : `لیست کانال‌ها از «${pendingImport.filename}» بارگذاری شد.${pendingImport.hasPreservedAuthFields ? ' اطلاعات اتصال به‌صورت مخفی حفظ شده‌اند.' : ''}`,
       });
-      setToast('تنظیمات از فایل JSON وارد شد.');
+      setToast(isEn ? 'Imported JSON config.' : 'تنظیمات از فایل JSON وارد شد.');
     } else {
       setChannels((prev) => {
         const seen = new Set(prev.map((c) => c.id.toLowerCase()));
@@ -669,40 +814,63 @@ export default function App() {
       });
       setImportFeedback({
         type: 'success',
-        message: `${pendingImport.channels.length} کانال جدید از «${pendingImport.filename}» به لیست اضافه شد.`,
+        message: isEn
+          ? `Added ${pendingImport.channels.length} new channels from "${pendingImport.filename}".`
+          : `${pendingImport.channels.length} کانال جدید از «${pendingImport.filename}» به لیست اضافه شد.`,
       });
-      setToast(`${pendingImport.channels.length} کانال از فایل txt افزوده شد.`);
+      setToast(
+        isEn
+          ? `Added ${pendingImport.channels.length} channels from txt.`
+          : `${pendingImport.channels.length} کانال از فایل txt افزوده شد.`
+      );
     }
     setPendingImport(null);
-  }, [pendingImport]);
+  }, [pendingImport, isEn]);
+
+  const navItems: readonly [ActiveTab, string][] = [
+    ['channels', copy.tabChannels],
+    ['modules', copy.tabModules],
+    ['autopilot', copy.tabAutopilot],
+    ['export', diff.hasChanges ? `${copy.tabExport} *` : copy.tabExport],
+    ['guide', copy.tabGuide],
+  ];
+
+  const autopilotTargetName =
+    desktopMode && autopilotSettings.folderPath.trim()
+      ? autopilotSettings.folderPath.trim()
+      : pickedFolderName || (isEn ? 'the selected folder' : 'پوشه‌ی انتخاب‌شده');
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {/* Sticky Top Navigation Bar */}
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex shrink-0 items-center gap-2.5">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
-              <Layers className="h-4 w-4" />
-            </span>
-            <h1 className="whitespace-nowrap text-sm font-bold text-slate-900 sm:text-base">
-              مدیریت کانال‌های <span dir="ltr" className="font-mono font-semibold">anime_all</span>
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+            <img
+              src={APP_LOGO_PATH}
+              alt="Smart Media Archive Manager"
+              className="h-9 w-9 shrink-0 rounded-lg object-cover ring-1 ring-slate-200/80 shadow-xs"
+            />
+            <h1 className="truncate whitespace-nowrap text-sm font-bold text-slate-900 sm:text-base">
+              {isEn ? (
+                <>
+                  <span className="font-mono font-semibold">anime_all</span>
+                  <span className="hidden sm:inline"> Media Manager</span>
+                </>
+              ) : (
+                <>
+                  <span className="hidden sm:inline">مدیریت رسانه </span>
+                  <span dir="ltr" className="font-mono font-semibold">anime_all</span>
+                </>
+              )}
             </h1>
           </div>
 
           <nav
-            aria-label="بخش‌های برنامه"
-            className="hidden items-center gap-1 md:flex"
+            aria-label={copy.navLabel}
+            className="hidden items-center gap-1 lg:flex"
           >
-            {(
-              [
-                ['channels', 'کانال‌ها'],
-                ['modules', 'همه‌ی ماژول‌ها'],
-                ['autopilot', 'اجرای خودکار'],
-                ['export', diff.hasChanges ? 'پیش‌نمایش و خروجی *' : 'پیش‌نمایش و خروجی'],
-                ['guide', 'راهنمای پایتون'],
-              ] as const
-            ).map(([tab, label]) => (
+            {navItems.map(([tab, label]) => (
               <button
                 key={tab}
                 type="button"
@@ -718,29 +886,33 @@ export default function App() {
             ))}
           </nav>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('autopilot')}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-800 sm:px-4 sm:text-sm"
-          >
-            اجرای همه‌کاره
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              data-testid="lang-toggle"
+              onClick={() => setLang((prev) => (prev === 'fa' ? 'en' : 'fa'))}
+              aria-label={copy.switchLangAria}
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 sm:px-2.5 sm:py-2"
+            >
+              <Globe className="h-3.5 w-3.5 text-slate-500" />
+              {copy.switchLangLabel}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('autopilot')}
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-800 sm:px-4 sm:py-2 sm:text-sm"
+            >
+              {copy.runAllCta}
+            </button>
+          </div>
         </div>
 
-        {/* Mobile navigation row */}
+        {/* Tablet & Mobile navigation row */}
         <nav
-          aria-label="بخش‌های برنامه در موبایل"
-          className="flex items-center gap-1 overflow-x-auto border-t border-slate-100 px-4 py-1.5 md:hidden"
+          aria-label={copy.navMobileLabel}
+          className="flex items-center gap-1 overflow-x-auto border-t border-slate-100 px-4 py-1.5 lg:hidden"
         >
-          {(
-            [
-              ['channels', 'کانال‌ها'],
-              ['modules', 'همه‌ی ماژول‌ها'],
-              ['autopilot', 'اجرای خودکار'],
-              ['export', diff.hasChanges ? 'پیش‌نمایش و خروجی *' : 'پیش‌نمایش و خروجی'],
-              ['guide', 'راهنمای پایتون'],
-            ] as const
-          ).map(([tab, label]) => (
+          {navItems.map(([tab, label]) => (
             <button
               key={tab}
               type="button"
@@ -770,25 +942,24 @@ export default function App() {
 
         {activeTab === 'channels' && (
           <div className="space-y-5">
-            <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
-              <AddChannelBar existingIds={existingIds} onAdd={handleAddSingle} />
+            <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+              <AddChannelBar existingIds={existingIds} lang={lang} onAdd={handleAddSingle} />
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                <span className="text-xs text-slate-500">
-                  لیست آماده است؟ می‌توانید چند کانال را یکجا اضافه کنید یا فایل txt بارگذاری نمایید.
-                </span>
+                <span className="text-xs text-slate-500">{copy.addChannelHintPrefix}</span>
                 <button
                   type="button"
                   onClick={() => setBulkOpen(true)}
                   className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
                 >
                   <ListPlus className="h-4 w-4" />
-                  افزودن گروهی
+                  {copy.bulkAdd}
                 </button>
               </div>
             </section>
 
             <ChannelTable
               channels={channels}
+              lang={lang}
               onToggle={handleToggle}
               onRequestDelete={setPendingDelete}
               onReorder={handleReorder}
@@ -804,6 +975,10 @@ export default function App() {
             onChangeFolderPath={(folderPath) =>
               setAutopilotSettings((prev) => ({ ...prev, folderPath }))
             }
+            lang={lang}
+            disabledModules={disabledModules}
+            onToggleModuleEnabled={handleToggleModuleEnabled}
+            onSetAllModulesEnabled={handleSetAllModulesEnabled}
             desktopMode={desktopMode}
             pickedFolderName={pickedFolderName}
             pickedFileCount={pickedFiles.length}
@@ -825,6 +1000,7 @@ export default function App() {
           <AutopilotPanel
             settings={autopilotSettings}
             channels={channels}
+            lang={lang}
             desktopMode={desktopMode}
             pickedFolderName={pickedFolderName}
             pickedFileCount={pickedFiles.length}
@@ -849,6 +1025,7 @@ export default function App() {
             channels={channels}
             baseline={baseline}
             meta={meta}
+            lang={lang}
             onExportJson={handleExportJson}
             onExportTxt={handleExportTxt}
             onImportFile={handleImportFile}
@@ -856,25 +1033,30 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'guide' && <PythonGuidePanel />}
+        {activeTab === 'guide' && <PythonGuidePanel lang={lang} />}
       </main>
 
       <BulkAddModal
         open={bulkOpen}
         existingIds={existingIds}
+        lang={lang}
         onClose={() => setBulkOpen(false)}
         onApply={handleBulkApply}
       />
 
       <ConfirmDialog
         open={pendingDelete !== null}
-        title="تأیید حذف کانال"
+        title={copy.deleteConfirmTitle}
         description={
           pendingDelete
-            ? `آیا از حذف کانال «${formatChannelDisplay(pendingDelete.id)}» از لیست زنده مطمئن هستید؟ پس از خروجی‌گیری جدید، دیگر در جستجوهای anime_all.py بررسی نمی‌شود.`
+            ? isEn
+              ? `Remove "${formatChannelDisplay(pendingDelete.id)}" from your live channel list? After exporting, anime_all.py will stop scanning it.`
+              : `آیا از حذف کانال «${formatChannelDisplay(pendingDelete.id)}» از لیست زنده مطمئن هستید؟ پس از خروجی‌گیری جدید، دیگر در جستجوهای anime_all.py بررسی نمی‌شود.`
             : ''
         }
-        confirmLabel="حذف کانال"
+        confirmLabel={copy.deleteConfirmBtn}
+        cancelLabel={copy.cancel}
+        closeLabel={copy.close}
         variant="danger"
         onConfirm={handleConfirmDelete}
         onCancel={() => setPendingDelete(null)}
@@ -882,9 +1064,11 @@ export default function App() {
 
       <ConfirmDialog
         open={resetOpen}
-        title="بازگردانی کانال‌های پیش‌فرض"
-        description="آیا مطمئن هستید که می‌خواهید لیست فعلی با ۲۶ کانال پیش‌فرض (با قرار گرفتن AnimotionArt در ردیف اول) جایگزین شود؟"
-        confirmLabel="بازگردانی پیش‌فرض‌ها"
+        title={copy.resetConfirmTitle}
+        description={copy.resetConfirmDesc}
+        confirmLabel={copy.resetConfirmBtn}
+        cancelLabel={copy.cancel}
+        closeLabel={copy.close}
         variant="danger"
         onConfirm={handleConfirmReset}
         onCancel={() => setResetOpen(false)}
@@ -892,15 +1076,15 @@ export default function App() {
 
       <ConfirmDialog
         open={autopilotGoOpen}
-        title="تأیید اجرای همه‌کاره"
-        description={`عملیات همه‌کاره روی ${
-          desktopMode && autopilotSettings.folderPath.trim()
-            ? `مسیر «${autopilotSettings.folderPath.trim()}»`
-            : pickedFolderName
-              ? `پوشه‌ی «${pickedFolderName}»`
-              : 'پوشه‌ی انتخاب‌شده'
-        } اجرا می‌شود. پیشنهاد می‌شود ابتدا از «پیش‌نمایش» استفاده کنید.`}
-        confirmLabel="اجرای همه‌کاره"
+        title={copy.autopilotGoTitle}
+        description={
+          isEn
+            ? `All enabled autopilot steps will run on "${autopilotTargetName}". We recommend running Preview first.`
+            : `همه‌ی مراحل فعال اجرای خودکار روی «${autopilotTargetName}» اجرا می‌شوند. پیشنهاد می‌شود ابتدا از «پیش‌نمایش» استفاده کنید.`
+        }
+        confirmLabel={copy.autopilotGoBtn}
+        cancelLabel={copy.cancel}
+        closeLabel={copy.close}
         variant="primary"
         onConfirm={() => {
           setAutopilotGoOpen(false);
@@ -925,7 +1109,9 @@ export default function App() {
         open={pendingConfirm !== null}
         title={pendingConfirm?.title ?? ''}
         description={pendingConfirm?.description ?? ''}
-        confirmLabel={pendingConfirm?.confirmLabel ?? 'تأیید'}
+        confirmLabel={pendingConfirm?.confirmLabel ?? copy.confirm}
+        cancelLabel={copy.cancel}
+        closeLabel={copy.close}
         variant="danger"
         onConfirm={() => {
           const fn = pendingConfirm?.action;
@@ -938,12 +1124,14 @@ export default function App() {
       <ConfirmDialog
         open={pendingImport !== null}
         title={
-          pendingImport?.format === 'json'
-            ? 'تأیید جایگزینی از فایل JSON'
-            : 'تأیید افزودن از فایل متنی'
+          pendingImport?.format === 'json' ? copy.importJsonTitle : copy.importTxtTitle
         }
         description={pendingImport?.summaryText ?? ''}
-        confirmLabel={pendingImport?.format === 'json' ? 'جایگزینی لیست' : 'افزودن به لیست'}
+        confirmLabel={
+          pendingImport?.format === 'json' ? copy.importJsonBtn : copy.importTxtBtn
+        }
+        cancelLabel={copy.cancel}
+        closeLabel={copy.close}
         variant="primary"
         onConfirm={handleConfirmImport}
         onCancel={() => setPendingImport(null)}

@@ -41,8 +41,13 @@ describe('buildAutopilotCommand & buildAutopilotBat & JSON', () => {
   const settings = {
     folderPath: 'D:\\Anime\\Airing',
     newIn: 'در حال پخش',
+    auto: true,
+    fixnames: false,
     dupes: false,
+    covers: true,
+    episodes: true,
     fetch: true,
+    clean: false,
     includeRename: true,
   };
 
@@ -89,11 +94,13 @@ describe('buildAutopilotCommand & buildAutopilotBat & JSON', () => {
     });
   });
 
-  it('disables FETCH step when no active Telegram channels exist', () => {
-    const steps = buildAutopilotSteps(settings, 0);
-    const fetchStep = steps.find((s) => s.id === 'fetch');
-    const dupesStep = steps.find((s) => s.id === 'dupes');
-    assert.equal(fetchStep?.enabled, false);
-    assert.equal(dupesStep?.enabled, false);
+  it('disables toggled-off steps and FETCH when no active Telegram channels exist, and supports English', () => {
+    const steps = buildAutopilotSteps(settings, 0, 'en');
+    assert.equal(steps.find((s) => s.id === 'fetch')?.enabled, false);
+    assert.equal(steps.find((s) => s.id === 'dupes')?.enabled, false);
+    assert.equal(steps.find((s) => s.id === 'fixnames')?.enabled, false);
+    assert.equal(steps.find((s) => s.id === 'clean')?.enabled, false);
+    assert.equal(steps.find((s) => s.id === 'auto')?.enabled, true);
+    assert.equal(steps.find((s) => s.id === 'auto')?.title, 'Move & organize files');
   });
 });

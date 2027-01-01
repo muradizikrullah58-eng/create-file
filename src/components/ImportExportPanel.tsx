@@ -16,11 +16,13 @@ import {
   type ChannelItem,
   type OpaqueConfigMeta,
 } from '../utils/channels';
+import type { Lang } from '../utils/i18n';
 
 export interface ImportExportPanelProps {
   channels: readonly ChannelItem[];
   baseline: readonly ChannelItem[];
   meta: OpaqueConfigMeta;
+  lang?: Lang;
   onExportJson: (includeDisabledKey: boolean) => void;
   onExportTxt: (activeOnly: boolean) => void;
   onImportFile: (filename: string, content: string) => void;
@@ -31,11 +33,13 @@ export function ImportExportPanel({
   channels,
   baseline,
   meta,
+  lang = 'fa',
   onExportJson,
   onExportTxt,
   onImportFile,
   importFeedback,
 }: ImportExportPanelProps) {
+  const isEn = lang === 'en';
   const fileRef = useRef<HTMLInputElement>(null);
   const [includeDisabledKey, setIncludeDisabledKey] = useState(true);
   const [txtActiveOnly, setTxtActiveOnly] = useState(true);
@@ -83,28 +87,46 @@ export function ImportExportPanel({
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div className="space-y-1.5">
             <h2 className="text-base font-semibold text-slate-900">
-              ورود و خروجی تنظیمات{' '}
-              <span dir="ltr" className="inline-block font-mono text-sm">
-                telegram_config.json
-              </span>
+              {isEn ? (
+                <>Import & Export <span className="font-mono text-sm">telegram_config.json</span></>
+              ) : (
+                <>
+                  ورود و خروجی تنظیمات{' '}
+                  <span dir="ltr" className="inline-block font-mono text-sm">
+                    telegram_config.json
+                  </span>
+                </>
+              )}
             </h2>
             <p className="max-w-xl text-xs leading-6 text-slate-600">
-              خروجی JSON دقیقاً با ساختار{' '}
-              <span dir="ltr" className="inline-block font-mono">
-                anime_all.py
-              </span>{' '}
-              سازگار است و فقط کانال‌های فعال در کلید{' '}
-              <span dir="ltr" className="inline-block font-mono">
-                channels
-              </span>{' '}
-              قرار می‌گیرند.
+              {isEn ? (
+                <>
+                  Exports match <span className="font-mono">anime_all.py</span> exactly — only enabled channels are placed in <span className="font-mono">channels</span>.
+                </>
+              ) : (
+                <>
+                  خروجی JSON دقیقاً با ساختار{' '}
+                  <span dir="ltr" className="inline-block font-mono">
+                    anime_all.py
+                  </span>{' '}
+                  سازگار است و فقط کانال‌های فعال در کلید{' '}
+                  <span dir="ltr" className="inline-block font-mono">
+                    channels
+                  </span>{' '}
+                  قرار می‌گیرند.
+                </>
+              )}
             </p>
             <p className="inline-flex items-start gap-1.5 text-xs leading-5 text-emerald-700">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                {hasAuth
-                  ? 'فیلدهای احراز هویت فایل ورودی شما به‌صورت مخفی در خروجی حفظ می‌شوند و هرگز نمایش داده نمی‌شوند.'
-                  : 'مقادیر احراز هویت تلگرام هرگز در این برنامه پرسیده یا نمایش داده نمی‌شوند؛ اگر فایل قبلی را وارد کنید، در خروجی حفظ می‌شوند.'}
+                {isEn
+                  ? hasAuth
+                    ? 'Auth fields from your imported file are preserved silently on export and never displayed.'
+                    : 'Telegram credentials are never requested or shown in this app; imported keys are preserved on export.'
+                  : hasAuth
+                    ? 'فیلدهای احراز هویت فایل ورودی شما به‌صورت مخفی در خروجی حفظ می‌شوند و هرگز نمایش داده نمی‌شوند.'
+                    : 'مقادیر احراز هویت تلگرام هرگز در این برنامه پرسیده یا نمایش داده نمی‌شوند؛ اگر فایل قبلی را وارد کنید، در خروجی حفظ می‌شوند.'}
               </span>
             </p>
           </div>
@@ -123,7 +145,7 @@ export function ImportExportPanel({
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
             >
               <Upload className="h-4 w-4" />
-              ورود از فایل
+              {isEn ? 'Import File' : 'ورود از فایل'}
             </button>
             <button
               type="button"
@@ -131,7 +153,7 @@ export function ImportExportPanel({
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
             >
               <FileText className="h-4 w-4" />
-              خروجی channels.txt
+              {isEn ? 'Export channels.txt' : 'خروجی channels.txt'}
             </button>
             <button
               type="button"
@@ -139,7 +161,7 @@ export function ImportExportPanel({
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-800"
             >
               <Download className="h-4 w-4" />
-              خروجی گرفتن JSON
+              {isEn ? 'Export JSON' : 'خروجی گرفتن JSON'}
             </button>
           </div>
         </div>
@@ -162,35 +184,39 @@ export function ImportExportPanel({
       <section className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-slate-900">
-            پیش‌نمایش تغییرات نسبت به آخرین مبنا
+            {isEn ? 'Changes vs. Last Baseline' : 'پیش‌نمایش تغییرات نسبت به آخرین مبنا'}
           </h3>
           {!diff.hasChanges ? (
             <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              بدون تغییر ذخیره‌نشده
+              {isEn ? 'No unsaved changes' : 'بدون تغییر ذخیره‌نشده'}
             </span>
           ) : (
             <span className="text-xs font-medium text-amber-700">
-              تغییرات آماده خروجی‌گیری است
+              {isEn ? 'Ready to export' : 'تغییرات آماده خروجی‌گیری است'}
             </span>
           )}
         </div>
 
         {!diff.hasChanges ? (
           <p className="mt-2 text-xs text-slate-500">
-            لیست فعلی ({activeCount} کانال فعال، {disabledCount} غیرفعال) با آخرین وضعیت واردشده یا خروجی‌گرفته‌شده یکسان است.
+            {isEn
+              ? `Current list (${activeCount} active, ${disabledCount} disabled) matches your last imported or exported baseline.`
+              : `لیست فعلی (${activeCount} کانال فعال، ${disabledCount} غیرفعال) با آخرین وضعیت واردشده یا خروجی‌گرفته‌شده یکسان است.`}
           </p>
         ) : (
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <DiffColumn title="افزوده‌شده" items={diff.added} tone="green" />
-            <DiffColumn title="حذف‌شده" items={diff.removed} tone="red" />
-            <DiffColumn title="فعال‌شده" items={diff.enabled} tone="blue" />
-            <DiffColumn title="غیرفعال‌شده" items={diff.disabled} tone="amber" />
+            <DiffColumn title={isEn ? 'Added' : 'افزوده‌شده'} items={diff.added} tone="green" lang={lang} />
+            <DiffColumn title={isEn ? 'Removed' : 'حذف‌شده'} items={diff.removed} tone="red" lang={lang} />
+            <DiffColumn title={isEn ? 'Enabled' : 'فعال‌شده'} items={diff.enabled} tone="blue" lang={lang} />
+            <DiffColumn title={isEn ? 'Disabled' : 'غیرفعال‌شده'} items={diff.disabled} tone="amber" lang={lang} />
           </div>
         )}
         {diff.reordered && (
           <p className="mt-3 text-xs text-slate-600">
-            ترتیب جستجوی کانال‌های فعال نیز تغییر کرده است.
+            {isEn
+              ? 'Search priority order of active channels has also changed.'
+              : 'ترتیب جستجوی کانال‌های فعال نیز تغییر کرده است.'}
           </p>
         )}
       </section>
@@ -201,7 +227,7 @@ export function ImportExportPanel({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
               <FileJson className="h-4 w-4 text-slate-500" />
-              پیش‌نمایش بخش کانال‌ها در JSON
+              {isEn ? 'JSON Preview (channels)' : 'پیش‌نمایش بخش کانال‌ها در JSON'}
             </span>
             <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
               <input
@@ -210,7 +236,11 @@ export function ImportExportPanel({
                 onChange={(e) => setIncludeDisabledKey(e.target.checked)}
                 className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
               />
-              ذخیره غیرفعال‌ها در <span dir="ltr" className="font-mono">disabled_channels</span>
+              {isEn ? (
+                <>Save disabled in <span className="font-mono">disabled_channels</span></>
+              ) : (
+                <>ذخیره غیرفعال‌ها در <span dir="ltr" className="font-mono">disabled_channels</span></>
+              )}
             </label>
           </div>
           <pre
@@ -225,7 +255,11 @@ export function ImportExportPanel({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
               <FileText className="h-4 w-4 text-slate-500" />
-              پیش‌نمایش <span dir="ltr" className="font-mono">channels.txt</span>
+              {isEn ? (
+                <>Preview <span className="font-mono">channels.txt</span></>
+              ) : (
+                <>پیش‌نمایش <span dir="ltr" className="font-mono">channels.txt</span></>
+              )}
             </span>
             <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
               <input
@@ -234,14 +268,14 @@ export function ImportExportPanel({
                 onChange={(e) => setTxtActiveOnly(e.target.checked)}
                 className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
               />
-              فقط کانال‌های فعال
+              {isEn ? 'Active channels only' : 'فقط کانال‌های فعال'}
             </label>
           </div>
           <pre
             dir="ltr"
             className="max-h-72 overflow-auto p-4 text-left font-mono text-xs leading-6 text-slate-800"
           >
-            {txtPreview || '# لیستی برای نمایش وجود ندارد'}
+            {txtPreview || (isEn ? '# No channels to display' : '# لیستی برای نمایش وجود ندارد')}
           </pre>
         </section>
       </div>
@@ -253,10 +287,12 @@ function DiffColumn({
   title,
   items,
   tone,
+  lang,
 }: {
   title: string;
   items: readonly string[];
   tone: 'green' | 'red' | 'blue' | 'amber';
+  lang: Lang;
 }) {
   const headingColor = {
     green: 'text-emerald-700',
@@ -273,7 +309,7 @@ function DiffColumn({
       {items.length === 0 ? (
         <p className="mt-1.5 text-xs text-slate-400">—</p>
       ) : (
-        <ul className="mt-1.5 space-y-0.5 text-right font-mono text-xs text-slate-700">
+        <ul className={`mt-1.5 space-y-0.5 font-mono text-xs text-slate-700 ${lang === 'en' ? 'text-left' : 'text-right'}`}>
           {items.map((id) => (
             <li key={id} className="truncate">
               <span dir="ltr" className="inline-block">

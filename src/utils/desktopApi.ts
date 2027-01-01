@@ -56,6 +56,21 @@ export async function saveDesktopChannels(channels: readonly ChannelItem[]): Pro
   }
 }
 
+export async function fetchDesktopAutopilot(): Promise<{
+  new_in?: string;
+  dupes?: boolean;
+  fetch?: boolean;
+} | null> {
+  try {
+    const res = await fetch('/api/autopilot', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data && typeof data === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function saveDesktopAutopilot(cfg: {
   new_in: string;
   dupes: boolean;

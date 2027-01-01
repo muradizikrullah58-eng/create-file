@@ -5,13 +5,16 @@ import {
   normalizeChannelInput,
   validateChannel,
 } from '../utils/channels';
+import type { Lang } from '../utils/i18n';
 
 export interface AddChannelBarProps {
   existingIds: readonly string[];
+  lang?: Lang;
   onAdd: (normalizedId: string, isNumeric: boolean) => void;
 }
 
-export function AddChannelBar({ existingIds, onAdd }: AddChannelBarProps) {
+export function AddChannelBar({ existingIds, lang = 'fa', onAdd }: AddChannelBarProps) {
+  const isEn = lang === 'en';
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -21,11 +24,25 @@ export function AddChannelBar({ existingIds, onAdd }: AddChannelBarProps) {
     preview !== value.trim().replace(/^@/, '') &&
     !error;
 
+  const translateValidationError = (code?: string, fallback?: string): string => {
+    if (!isEn) return fallback ?? 'ورودی نامعتبر است.';
+    switch (code) {
+      case 'empty':
+        return 'Please enter a username, t.me link, or numeric channel ID.';
+      case 'bot':
+        return 'Bot usernames (ending in "bot") are not allowed.';
+      case 'duplicate':
+        return 'This channel is already in your list.';
+      default:
+        return 'Invalid format. Use a 4–32 char username starting with a letter, a t.me link, or a numeric ID (e.g. -1001234567890).';
+    }
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const res = validateChannel(value, existingIds);
     if (!res.ok || !res.normalized) {
-      setError(res.error ?? 'ورودی نامعتبر است.');
+      setError(translateValidationError(res.errorCode, res.error));
       return;
     }
     onAdd(res.normalized, Boolean(res.isNumeric));
@@ -36,7 +53,7 @@ export function AddChannelBar({ existingIds, onAdd }: AddChannelBarProps) {
   return (
     <form onSubmit={handleSubmit} className="space-y-2" noValidate>
       <label htmlFor="channel-input" className="block text-sm font-medium text-slate-700">
-        افزودن کانال جدید
+        {isEn ? 'Add new channel' : 'افزودن کانال جدید'}
       </label>
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">
@@ -66,7 +83,7 @@ export function AddChannelBar({ existingIds, onAdd }: AddChannelBarProps) {
           className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
         >
           <Plus className="h-4 w-4" />
-          افزودن
+          {isEn ? 'Add' : 'افزودن'}
         </button>
       </div>
 
@@ -85,11 +102,19 @@ export function AddChannelBar({ existingIds, onAdd }: AddChannelBarProps) {
           className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"
         >
           <span>
-            فرمت‌های مجاز: نام کاربری، لینک <span dir="ltr" className="font-mono">t.me</span> یا شناسه عددی (پشتیبانی از ارقام فارسی).
+            {isEn ? (
+              <>
+                Accepted: username, <span dir="ltr" className="font-mono">t.me</span> link, or numeric ID (Persian digits supported).
+              </>
+            ) : (
+              <>
+                فرمت‌های مجاز: نام کاربری، لینک <span dir="ltr" className="font-mono">t.me</span> یا شناسه عددی (پشتیبانی از ارقام فارسی).
+              </>
+            )}
           </span>
           {showPreview && (
             <span className="text-slate-700">
-              شناسه نرمال‌شده:{' '}
+              {isEn ? 'Normalized:' : 'شناسه نرمال‌شده:'}{' '}
               <span dir="ltr" className="font-mono font-medium text-blue-700">
                 {formatChannelDisplay(preview)}
               </span>

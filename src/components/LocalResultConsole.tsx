@@ -1,19 +1,24 @@
 import { useEffect, useRef } from 'react';
 import { Download } from 'lucide-react';
 import type { LocalRunResult } from '../utils/localEngine';
+import { UI_COPY, formatNum, type Lang } from '../utils/i18n';
 
 export interface LocalResultConsoleProps {
   result: LocalRunResult;
+  lang: Lang;
   running?: boolean;
   onDownloadCsv?: (filename: string, content: string) => void;
 }
 
 export function LocalResultConsole({
   result,
+  lang,
   running = false,
   onDownloadCsv,
 }: LocalResultConsoleProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const copy = UI_COPY[lang];
+  const isEn = lang === 'en';
 
   useEffect(() => {
     containerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -21,10 +26,16 @@ export function LocalResultConsole({
 
   const modeLabel =
     result.mode === 'go'
-      ? 'واقعی'
+      ? isEn
+        ? 'real'
+        : 'واقعی'
       : result.mode === 'undo'
-        ? 'بازگردانی'
-        : 'پیش‌نمایش';
+        ? isEn
+          ? 'undo'
+          : 'بازگردانی'
+        : isEn
+          ? 'preview'
+          : 'پیش‌نمایش';
 
   return (
     <div ref={containerRef} className="space-y-4">
@@ -49,7 +60,7 @@ export function LocalResultConsole({
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-slate-950 text-slate-100">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-2.5 text-xs">
           <span className="font-medium">
-            خروجی اجرا —{' '}
+            {copy.outputTitle} —{' '}
             <span dir="ltr" className="inline-block font-mono text-slate-300">
               {result.moduleId}
             </span>{' '}
@@ -63,19 +74,19 @@ export function LocalResultConsole({
                 className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
               >
                 <Download className="h-3 w-3" />
-                دانلود CSV
+                {copy.downloadCsv}
               </button>
             )}
             <span className={running ? 'text-amber-400' : 'text-emerald-400'}>
-              {running ? 'در حال اجرا...' : 'انجام شد'}
+              {running ? copy.running : copy.done}
             </span>
           </div>
         </div>
         <pre
-          dir="rtl"
+          dir={isEn ? 'ltr' : 'rtl'}
           className="max-h-72 overflow-y-auto overflow-x-hidden whitespace-pre-wrap break-words p-4 font-sans text-xs leading-7 text-slate-200"
         >
-          {result.lines.join('\n') || 'در انتظار خروجی...'}
+          {result.lines.join('\n') || copy.waitingOutput}
         </pre>
       </section>
 
@@ -83,18 +94,18 @@ export function LocalResultConsole({
       {result.items.length > 0 && (
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 text-xs">
-            <span className="font-semibold text-slate-800">جزئیات موارد شناسایی‌شده</span>
+            <span className="font-semibold text-slate-800">{copy.detailsTitle}</span>
             <span className="tabular-nums text-slate-500">
-              {result.items.length.toLocaleString('fa-IR')} مورد
+              {formatNum(result.items.length, lang)} {copy.itemsWord}
             </span>
           </div>
           <div className="max-h-72 overflow-auto">
-            <table className="w-full text-right text-xs">
+            <table className={`w-full text-xs ${isEn ? 'text-left' : 'text-right'}`}>
               <thead className="sticky top-0 bg-slate-50 text-slate-500">
                 <tr>
-                  <th className="px-4 py-2 font-medium">فایل / پوشه</th>
-                  <th className="px-4 py-2 font-medium">تغییر / نتیجه</th>
-                  <th className="px-4 py-2 font-medium">توضیح</th>
+                  <th className="px-4 py-2 font-medium">{copy.colSource}</th>
+                  <th className="px-4 py-2 font-medium">{copy.colTarget}</th>
+                  <th className="px-4 py-2 font-medium">{copy.colReason}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

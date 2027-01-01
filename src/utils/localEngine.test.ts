@@ -63,9 +63,11 @@ describe('local module runners', () => {
     assert.equal(res.items[0].target, 'BadShow');
   });
 
-  it('detects duplicate series folders in dupes', () => {
-    const res = runLocalDupes(sampleFiles, 'preview');
+  it('detects duplicate series folders in dupes and keeps the folder with more media', () => {
+    const res = runLocalDupes(sampleFiles, 'preview', 'en');
     assert.equal(res.items.length, 1);
+    assert.equal(res.items[0].target, 'Frieren [2023]');
+    assert.equal(res.items[0].source, 'Frieren (2023)');
   });
 
   it('detects release years in sort', () => {
@@ -103,5 +105,23 @@ describe('local module runners', () => {
     assert.ok(res.lines.length > 10);
     assert.equal(res.summary.length, 4);
     assert.ok(res.items.length > 0);
+  });
+
+  it('skips disabled steps and outputs English when lang is en', async () => {
+    const res = await runLocalAutopilot(sampleFiles, {
+      mode: 'preview',
+      auto: false,
+      fixnames: false,
+      dupes: false,
+      covers: false,
+      episodes: false,
+      fetch: false,
+      clean: false,
+      includeRename: false,
+      lang: 'en',
+    });
+    assert.equal(res.items.length, 0);
+    assert.ok(res.lines.some((l) => l.includes('AUTO (disabled)')));
+    assert.equal(res.summary[0].label, 'Files to move');
   });
 });

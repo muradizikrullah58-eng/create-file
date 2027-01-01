@@ -53,7 +53,7 @@ const FA_BAD_SINGLE = new Set([
   'منتشر', 'اضافه', 'جدید', 'کانال', 'تلگرام', 'لینک', 'عضویت', 'تقدیم', 'ارسال',
   'فایل', 'پوشه', 'نسخه', 'کیفیت', 'وضعیت', 'توضیحات', 'معرفی', 'پیشنهاد', 'تبلیغ',
   'اسکن', 'وبتون', 'مانهوا', 'مانگا', 'انیمه', 'کره', 'ای', 'ما', 'شد', 'می', 'کند',
-  'فارسی', 'انگلیسی', 'ژانر', 'سال', 'تعداد', 'پایان', 'وضعیت', 'مترجم',
+  'فارسی', 'انگلیسی', 'ژانر', 'سال', 'تعداد', 'پایان', 'مترجم',
 ]);
 
 const FA_COMPOUND_BAD_PATTERNS: RegExp[] = [
@@ -299,11 +299,20 @@ export function runLocalFixnames(files: readonly LocalFileRef[], mode: 'preview'
   };
 }
 
-export function runLocalDupes(files: readonly LocalFileRef[], mode: 'preview' | 'go'): LocalRunResult {
+export function runLocalDupes(
+  files: readonly LocalFileRef[],
+  mode: 'preview' | 'go',
+  lang: 'fa' | 'en' = 'fa'
+): LocalRunResult {
+  const isEn = lang === 'en';
   const series = getSeriesFolders(files);
   const groups = new Map<string, string[]>();
   const items: LocalActionItem[] = [];
-  const lines: string[] = [`>>> بررسی پوشه‌های تکراری در بین ${series.size} پوشه...`];
+  const lines: string[] = [
+    isEn
+      ? `>>> Scanning duplicate folders across ${series.size} folders...`
+      : `>>> بررسی پوشه‌های تکراری در بین ${series.size} پوشه...`,
+  ];
 
   for (const folder of series.keys()) {
     const key = normalizeSeriesKey(folder);
@@ -317,20 +326,35 @@ export function runLocalDupes(files: readonly LocalFileRef[], mode: 'preview' | 
   for (const [key, list] of groups.entries()) {
     if (list.length < 2) continue;
     dupGroups += 1;
-    const target = list[0];
-    lines.push(`[DUP] گروه «${key}»: ${list.join('  |  ')}`);
-    for (const dup of list.slice(1)) {
+    // Prefer the folder with the most media files; break ties by cleaner (shorter) name
+    const ranked = [...list].sort((a, b) => {
+      const countA = (series.get(a) ?? []).filter(
+        (f) => VIDEO_EXTS.has(getExt(f.name)) || BOOK_EXTS.has(getExt(f.name))
+      ).length;
+      const countB = (series.get(b) ?? []).filter(
+        (f) => VIDEO_EXTS.has(getExt(f.name)) || BOOK_EXTS.has(getExt(f.name))
+      ).length;
+      if (countB !== countA) return countB - countA;
+      return a.length - b.length;
+    });
+    const target = ranked[0];
+    lines.push(
+      isEn
+        ? `[DUP] Group "${key}": keep "${target}" | merge ${ranked.slice(1).join(', ')}`
+        : `[DUP] گروه «${key}»: حفظ «${target}» | ادغام: ${ranked.slice(1).join('  |  ')}`
+    );
+    for (const dup of ranked.slice(1)) {
       items.push({
         kind: 'merge',
         source: dup,
         target,
-        reason: `هم‌نام با «${target}»`,
+        reason: isEn ? `Merge into "${target}"` : `هم‌نام با «${target}»`,
       });
     }
   }
 
   if (dupGroups === 0) {
-    lines.push('هیچ پوشه‌ی تکراری پیدا نشد.');
+    lines.push(isEn ? 'No duplicate series folders found.' : 'هیچ پوشه‌ی تکراری پیدا نشد.');
   }
 
   return {
@@ -339,8 +363,8 @@ export function runLocalDupes(files: readonly LocalFileRef[], mode: 'preview' | 
     lines,
     items,
     summary: [
-      { label: 'پوشه‌های بررسی‌شده', value: String(series.size) },
-      { label: 'گروه‌های تکراری', value: String(dupGroups) },
+      { label: isEn ? 'Scanned folders' : 'پوشه‌های بررسی‌شده', value: String(series.size) },
+      { label: isEn ? 'Duplicate groups' : 'گروه‌های تکراری', value: String(dupGroups) },
     ],
   };
 }
@@ -690,61 +714,157 @@ export function runLocalRenamePreview(files: readonly LocalFileRef[], mode: 'pre
 
 export async function runLocalAutopilot(
   files: readonly LocalFileRef[],
-  options: { mode: 'preview' | 'go'; dupes: boolean; fetch: boolean; includeRename: boolean }
+  options: {
+    mode: 'preview' | 'go';
+    auto?: boolean;
+    fixnames?: boolean;
+    dupes: boolean;
+    covers?: boolean;
+    episodes?: boolean;
+    fetch: boolean;
+    clean?: boolean;
+    includeRename: boolean;
+    lang?: 'fa' | 'en';
+  }
 ): Promise<LocalRunResult> {
+  const isEn = options.lang === 'en';
+  const doAuto = options.auto ?? true;
+  const doFixnames = options.fixnames ?? true;
+  const doCovers = options.covers ?? true;
+  const doEpisodes = options.episodes ?? true;
+  const doClean = options.clean ?? true;
+
   const lines: string[] = [
-    `>>> اجرای خودکار (${options.mode === 'go' ? 'واقعی' : 'پیش‌نمایش'}) روی ${files.length} فایل`,
+    isEn
+      ? `>>> Autopilot (${options.mode === 'go' ? 'real' : 'preview'}) on ${files.length} files`
+      : `>>> اجرای خودکار (${options.mode === 'go' ? 'واقعی' : 'پیش‌نمایش'}) روی ${files.length} فایل`,
   ];
   const allItems: LocalActionItem[] = [];
+  let moveCount = 0;
+  let fixCount = 0;
+  let coverCount = 0;
+  let missingSeriesCount = 0;
+  let csvExport: { filename: string; content: string } | undefined;
 
   if (options.includeRename) {
     const ren = runLocalRenamePreview(files, options.mode);
-    lines.push('', `--- مرحله ۰: استانداردسازی نام قسمت‌ها (${ren.items.filter((i) => i.kind === 'rename').length} مورد) ---`, ...ren.lines.slice(1));
+    lines.push(
+      '',
+      isEn
+        ? `--- Step 0: RENAME (${ren.items.filter((i) => i.kind === 'rename').length} items) ---`
+        : `--- مرحله ۰: استانداردسازی نام قسمت‌ها (${ren.items.filter((i) => i.kind === 'rename').length} مورد) ---`,
+      ...ren.lines.slice(1)
+    );
     allItems.push(...ren.items);
+  } else {
+    lines.push('', isEn ? '--- Step 0: RENAME (disabled) ---' : '--- مرحله ۰: RENAME (غیرفعال) ---');
   }
 
-  const auto = runLocalMovePreview(files, options.mode, 'auto');
-  lines.push('', `--- مرحله ۱: انتقال فایل‌ها / AUTO (${auto.items.length} مورد) ---`, ...auto.lines.slice(1));
-  allItems.push(...auto.items);
+  if (doAuto) {
+    const auto = runLocalMovePreview(files, options.mode, 'auto');
+    moveCount = auto.items.filter((i) => i.kind === 'move').length;
+    lines.push(
+      '',
+      isEn
+        ? `--- Step 1: AUTO (${auto.items.length} items) ---`
+        : `--- مرحله ۱: انتقال فایل‌ها / AUTO (${auto.items.length} مورد) ---`,
+      ...auto.lines.slice(1)
+    );
+    allItems.push(...auto.items);
+  } else {
+    lines.push('', isEn ? '--- Step 1: AUTO (disabled) ---' : '--- مرحله ۱: AUTO (غیرفعال) ---');
+  }
 
-  const fix = runLocalFixnames(files, options.mode);
-  lines.push('', `--- مرحله ۲: اصلاح نام پوشه‌ها / FIXNAMES (${fix.items.length} مورد) ---`, ...fix.lines.slice(1));
-  allItems.push(...fix.items);
+  if (doFixnames) {
+    const fix = runLocalFixnames(files, options.mode);
+    fixCount = fix.items.length;
+    lines.push(
+      '',
+      isEn
+        ? `--- Step 2: FIXNAMES (${fix.items.length} items) ---`
+        : `--- مرحله ۲: اصلاح نام پوشه‌ها / FIXNAMES (${fix.items.length} مورد) ---`,
+      ...fix.lines.slice(1)
+    );
+    allItems.push(...fix.items);
+  } else {
+    lines.push('', isEn ? '--- Step 2: FIXNAMES (disabled) ---' : '--- مرحله ۲: FIXNAMES (غیرفعال) ---');
+  }
 
   if (options.dupes) {
-    const dup = runLocalDupes(files, options.mode);
-    lines.push('', `--- مرحله ۳: ادغام تکراری‌ها / DUPES (${dup.items.length} مورد) ---`, ...dup.lines.slice(1));
+    const dup = runLocalDupes(files, options.mode, options.lang ?? 'fa');
+    lines.push(
+      '',
+      isEn
+        ? `--- Step 3: DUPES (${dup.items.length} items) ---`
+        : `--- مرحله ۳: ادغام تکراری‌ها / DUPES (${dup.items.length} مورد) ---`,
+      ...dup.lines.slice(1)
+    );
     allItems.push(...dup.items);
   } else {
-    lines.push('', '--- مرحله ۳: DUPES (غیرفعال) ---');
+    lines.push('', isEn ? '--- Step 3: DUPES (disabled) ---' : '--- مرحله ۳: DUPES (غیرفعال) ---');
   }
 
-  const cov = runLocalCoversAudit(files, options.mode, 'covers');
-  lines.push('', `--- مرحله ۴: کاور و آیکون / COVERS + ICONS (${cov.items.length} پوشه نیازمند) ---`, ...cov.lines.slice(1));
-  allItems.push(...cov.items);
+  if (doCovers) {
+    const cov = runLocalCoversAudit(files, options.mode, 'covers');
+    coverCount = cov.items.length;
+    lines.push(
+      '',
+      isEn
+        ? `--- Step 4: COVERS + ICONS (${cov.items.length} folders need art) ---`
+        : `--- مرحله ۴: کاور و آیکون / COVERS + ICONS (${cov.items.length} پوشه نیازمند) ---`,
+      ...cov.lines.slice(1)
+    );
+    allItems.push(...cov.items);
+  } else {
+    lines.push('', isEn ? '--- Step 4: COVERS + ICONS (disabled) ---' : '--- مرحله ۴: COVERS + ICONS (غیرفعال) ---');
+  }
 
-  const eps = runLocalEpisodes(files);
-  lines.push('', `--- مرحله ۵: قسمت‌های جاافتاده / EPISODES (${eps.items.length} سری ناقص) ---`, ...eps.lines.slice(1));
-  allItems.push(...eps.items);
+  if (doEpisodes) {
+    const eps = runLocalEpisodes(files);
+    missingSeriesCount = eps.items.length;
+    csvExport = eps.csvExport;
+    lines.push(
+      '',
+      isEn
+        ? `--- Step 5: EPISODES (${eps.items.length} incomplete series) ---`
+        : `--- مرحله ۵: قسمت‌های جاافتاده / EPISODES (${eps.items.length} سری ناقص) ---`,
+      ...eps.lines.slice(1)
+    );
+    allItems.push(...eps.items);
+  } else {
+    lines.push('', isEn ? '--- Step 5: EPISODES (disabled) ---' : '--- مرحله ۵: EPISODES (غیرفعال) ---');
+  }
 
-  const cln = await runLocalClean(files, options.mode);
-  lines.push('', `--- مرحله ۶: بررسی سلامت و تکراری / CLEAN (${cln.items.length} مورد) ---`, ...cln.lines.slice(1));
-  allItems.push(...cln.items);
+  if (doClean) {
+    const cln = await runLocalClean(files, options.mode);
+    lines.push(
+      '',
+      isEn
+        ? `--- Step 6: CLEAN (${cln.items.length} items) ---`
+        : `--- مرحله ۶: بررسی سلامت و تکراری / CLEAN (${cln.items.length} مورد) ---`,
+      ...cln.lines.slice(1)
+    );
+    allItems.push(...cln.items);
+  } else {
+    lines.push('', isEn ? '--- Step 6: CLEAN (disabled) ---' : '--- مرحله ۶: CLEAN (غیرفعال) ---');
+  }
 
   return {
     moduleId: 'autopilot',
     mode: options.mode,
     lines,
     items: allItems,
-    csvExport: eps.csvExport,
+    csvExport,
     summary: [
-      { label: 'فایل آماده انتقال', value: String(auto.items.filter((i) => i.kind === 'move').length) },
-      { label: 'نام فارسی نیازمند اصلاح', value: String(fix.items.length) },
-      { label: 'پوشه بدون کاور/آیکون', value: String(cov.items.length) },
-      { label: 'سری‌های با قسمت کمبود', value: String(eps.items.length) },
+      { label: isEn ? 'Files to move' : 'فایل آماده انتقال', value: String(moveCount) },
+      { label: isEn ? 'Bad Persian titles' : 'نام فارسی نیازمند اصلاح', value: String(fixCount) },
+      { label: isEn ? 'Missing cover/icon' : 'پوشه بدون کاور/آیکون', value: String(coverCount) },
+      { label: isEn ? 'Incomplete series' : 'سری‌های با قسمت کمبود', value: String(missingSeriesCount) },
     ],
     requiresDesktopFor: options.fetch
-      ? 'دریافت قسمت‌ها از تلگرام و دانلود کاور آنلاین در نسخه‌ی دسکتاپ اجرا می‌شود.'
+      ? isEn
+        ? 'Telegram episode fetching and online cover downloads run inside the desktop app.'
+        : 'دریافت قسمت‌ها از تلگرام و دانلود کاور آنلاین در نسخه‌ی دسکتاپ اجرا می‌شود.'
       : undefined,
   };
 }
@@ -756,15 +876,31 @@ export async function runLocalModule(
   moduleId: string,
   files: readonly LocalFileRef[],
   mode: 'preview' | 'go' | 'undo',
-  options: { dupes?: boolean; fetch?: boolean; deleteDups?: boolean; includeRename?: boolean } = {}
+  options: {
+    auto?: boolean;
+    fixnames?: boolean;
+    dupes?: boolean;
+    covers?: boolean;
+    episodes?: boolean;
+    fetch?: boolean;
+    clean?: boolean;
+    deleteDups?: boolean;
+    includeRename?: boolean;
+    lang?: 'fa' | 'en';
+  } = {}
 ): Promise<LocalRunResult> {
+  const isEn = options.lang === 'en';
   if (files.length === 0 && !['fetch', 'airing', 'missing', 'marveldc', 'sites'].includes(moduleId)) {
     return {
       moduleId,
       mode,
-      lines: ['ابتدا یک پوشه از سیستم خود انتخاب کنید تا بررسی واقعی روی فایل‌های آن انجام شود.'],
+      lines: [
+        isEn
+          ? 'Please choose a folder first so the scan runs on your real files.'
+          : 'ابتدا یک پوشه از سیستم خود انتخاب کنید تا بررسی واقعی روی فایل‌های آن انجام شود.',
+      ],
       items: [],
-      summary: [{ label: 'فایل‌های انتخاب‌شده', value: '0' }],
+      summary: [{ label: isEn ? 'Selected files' : 'فایل‌های انتخاب‌شده', value: '0' }],
     };
   }
 
@@ -772,9 +908,15 @@ export async function runLocalModule(
     case 'autopilot':
       return runLocalAutopilot(files, {
         mode: mode === 'go' ? 'go' : 'preview',
+        auto: options.auto ?? true,
+        fixnames: options.fixnames ?? true,
         dupes: options.dupes ?? true,
+        covers: options.covers ?? true,
+        episodes: options.episodes ?? true,
         fetch: options.fetch ?? true,
+        clean: options.clean ?? true,
         includeRename: options.includeRename ?? false,
+        lang: options.lang ?? 'fa',
       });
     case 'auto':
     case 'move':
@@ -785,7 +927,7 @@ export async function runLocalModule(
     case 'fixnames':
       return runLocalFixnames(files, mode === 'go' ? 'go' : 'preview');
     case 'dupes':
-      return runLocalDupes(files, mode === 'go' ? 'go' : 'preview');
+      return runLocalDupes(files, mode === 'go' ? 'go' : 'preview', options.lang ?? 'fa');
     case 'clean':
       return runLocalClean(files, mode === 'go' ? 'go' : 'preview', options.deleteDups);
     case 'covers':
@@ -800,12 +942,17 @@ export async function runLocalModule(
       return {
         moduleId,
         mode,
-        lines: [
-          `ماژول «${moduleId}» برای اجرا نیاز به اتصال مستقیم به تلگرام یا سرویس‌های آنلاین دارد.`,
-          'در نسخه‌ی دسکتاپ برنامه (anime_all-GUI.exe) این ماژول مستقیماً اجرا می‌شود.',
-        ],
+        lines: isEn
+          ? [
+              `Module "${moduleId}" requires direct Telegram or online database access.`,
+              'Run this module inside the desktop app (anime_all-GUI.exe).',
+            ]
+          : [
+              `ماژول «${moduleId}» برای اجرا نیاز به اتصال مستقیم به تلگرام یا سرویس‌های آنلاین دارد.`,
+              'در نسخه‌ی دسکتاپ برنامه (anime_all-GUI.exe) این ماژول مستقیماً اجرا می‌شود.',
+            ],
         items: [],
-        summary: [{ label: 'وضعیت', value: 'نیازمند اتصال آنلاین' }],
+        summary: [{ label: isEn ? 'Status' : 'وضعیت', value: isEn ? 'Requires online app' : 'نیازمند اتصال آنلاین' }],
         requiresDesktopFor: moduleId,
       };
   }
@@ -891,9 +1038,54 @@ export async function applyLocalFileActions(
     return { parent: curr, filename };
   };
 
+  const copyDirRecursive = async (
+    srcDir: DirectoryHandleLike,
+    dstDir: DirectoryHandleLike,
+    srcRel: string,
+    dstRel: string
+  ) => {
+    if (!srcDir.entries) return;
+    for await (const [entryName, raw] of srcDir.entries()) {
+      const entry = raw as { kind: 'file' | 'directory'; getFile?: () => Promise<File> };
+      const childSrc = `${srcRel}/${entryName}`;
+      const childDst = `${dstRel}/${entryName}`;
+      if (entry.kind === 'file' && entry.getFile && dstDir.getFileHandle) {
+        const fileData = await entry.getFile();
+        const dstFile = await dstDir.getFileHandle(entryName, { create: true });
+        const writable = await dstFile.createWritable();
+        await writable.write(fileData);
+        await writable.close();
+        undoOps.push({ from: childDst, to: childSrc });
+        applied += 1;
+        logs.push(`[OK] ${childSrc} -> ${childDst}`);
+      } else if (entry.kind === 'directory' && dstDir.getDirectoryHandle) {
+        const nextDst = await dstDir.getDirectoryHandle(entryName, { create: true });
+        await copyDirRecursive(raw as DirectoryHandleLike, nextDst, childSrc, childDst);
+      }
+    }
+  };
+
   for (const item of items) {
-    if (item.kind !== 'move' && item.kind !== 'rename' && item.kind !== 'clean') continue;
+    if (
+      item.kind !== 'move' &&
+      item.kind !== 'rename' &&
+      item.kind !== 'clean' &&
+      item.kind !== 'fixname' &&
+      item.kind !== 'merge'
+    ) {
+      continue;
+    }
+
     try {
+      // Directory-level fixname / merge operations (recursive safe copy + remove source)
+      if ((item.kind === 'fixname' || item.kind === 'merge') && item.target && root.getDirectoryHandle && root.removeEntry) {
+        const srcDir = await root.getDirectoryHandle(item.source, { create: false });
+        const dstDir = await root.getDirectoryHandle(item.target, { create: true });
+        await copyDirRecursive(srcDir, dstDir, item.source, item.target);
+        await root.removeEntry(item.source, { recursive: true });
+        continue;
+      }
+
       const src = await getParentAndName(item.source, false);
       if (item.kind === 'clean' && !item.target && deleteDups) {
         if (!src.parent.removeEntry) throw new Error('Cannot remove');
@@ -904,6 +1096,30 @@ export async function applyLocalFileActions(
       }
 
       if (!item.target || !src.parent.getFileHandle) continue;
+
+      // Support folder moves generated by SORT (e.g. "Frieren [2023]" -> "[2023]/Frieren [2023]")
+      if (item.kind === 'move' && !item.source.includes('/') && root.getDirectoryHandle && root.removeEntry) {
+        let isDir = false;
+        let srcDirHandle: DirectoryHandleLike | null = null;
+        try {
+          srcDirHandle = await root.getDirectoryHandle(item.source, { create: false });
+          isDir = true;
+        } catch {
+          isDir = false;
+        }
+        if (isDir && srcDirHandle) {
+          const targetParts = item.target.split('/').filter(Boolean);
+          let dstDir: DirectoryHandleLike = root;
+          for (const part of targetParts) {
+            if (!dstDir.getDirectoryHandle) throw new Error('Directory handle missing');
+            dstDir = await dstDir.getDirectoryHandle(part, { create: true });
+          }
+          await copyDirRecursive(srcDirHandle, dstDir, item.source, item.target);
+          await root.removeEntry(item.source, { recursive: true });
+          continue;
+        }
+      }
+
       const dst = await getParentAndName(item.target, true);
       if (!dst.parent.getFileHandle || !src.parent.removeEntry) continue;
 

@@ -76,6 +76,14 @@ jobs:
           stage.mkdir(parents=True, exist_ok=True)
           shutil.copy2("public/assets/aistudio/anime_all_4cd1b0bc.py", stage / "anime_all.py")
           shutil.copy2("public/assets/aistudio/rename_episodes_45d13645.py", stage / "rename_episodes.py")
+          logo_path = Path("public/assets/aistudio/logo_cb2f2fc5.png")
+          if logo_path.is_file():
+              from PIL import Image
+              Image.open(logo_path).convert("RGBA").save(
+                  stage / "app_icon.ico",
+                  format="ICO",
+                  sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+              )
 
           preview_bat = "\r\n".join([
               "@echo off",
@@ -103,6 +111,7 @@ jobs:
         shell: cmd
         run: |
           pyinstaller --onefile --noconsole --clean --noconfirm --name anime_all-GUI --distpath release_bin ^
+            --icon=build_stage\app_icon.ico ^
             --paths build_stage ^
             --add-data "dist;dist" ^
             --add-data "build_stage\anime_all.py;scripts_src" ^

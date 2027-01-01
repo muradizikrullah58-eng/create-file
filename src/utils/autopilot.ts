@@ -7,10 +7,20 @@ export interface AutopilotSettings {
   folderPath: string;
   /** Subfolder name for newly created series folders (e.g. "در حال پخش"). Empty = library root */
   newIn: string;
+  /** Move & organize loose files (AUTO step) */
+  auto: boolean;
+  /** Fix folder names with strict Persian validation (FIXNAMES step) */
+  fixnames: boolean;
   /** Merge duplicate folders (DUPES step) */
   dupes: boolean;
+  /** Audit/fetch covers and icons (COVERS + ICONS step) */
+  covers: boolean;
+  /** Scan missing episodes (EPISODES step) */
+  episodes: boolean;
   /** Fetch missing episodes from Telegram Saved Messages (FETCH step) */
   fetch: boolean;
+  /** Scan broken/incomplete and duplicate files (CLEAN step) */
+  clean: boolean;
   /** Optionally run rename_episodes.py on the selected folder before autopilot */
   includeRename: boolean;
 }
@@ -18,8 +28,13 @@ export interface AutopilotSettings {
 export const DEFAULT_AUTOPILOT_SETTINGS: AutopilotSettings = {
   folderPath: '',
   newIn: '',
+  auto: true,
+  fixnames: true,
   dupes: true,
+  covers: true,
+  episodes: true,
   fetch: true,
+  clean: true,
   includeRename: false,
 };
 
@@ -46,8 +61,18 @@ export interface FolderScanReport {
   sampleLooseFiles: string[];
 }
 
+export type AutopilotStepId =
+  | 'includeRename'
+  | 'auto'
+  | 'fixnames'
+  | 'dupes'
+  | 'covers'
+  | 'episodes'
+  | 'fetch'
+  | 'clean';
+
 export interface AutopilotStepInfo {
-  id: 'auto' | 'fixnames' | 'dupes' | 'covers' | 'episodes' | 'fetch';
+  id: AutopilotStepId;
   code: string;
   title: string;
   detail: string;
@@ -188,58 +213,95 @@ export function scanFolderEntries(
   };
 }
 
-/** Build the ordered 6-stage Autopilot pipeline matching cmd_autopilot() in anime_all.py. */
+/** Build the ordered toggleable Autopilot pipeline matching anime_all.py & local runner. */
 export function buildAutopilotSteps(
   settings: AutopilotSettings,
-  activeChannelCount: number
+  activeChannelCount: number,
+  lang: 'fa' | 'en' = 'fa'
 ): AutopilotStepInfo[] {
+  const isEn = lang === 'en';
+  const newIn = settings.newIn.trim();
+
   return [
+    {
+      id: 'includeRename',
+      code: 'RENAME',
+      title: isEn ? 'Standardize episode names' : 'استانداردسازی نام قسمت‌ها',
+      detail: isEn
+        ? 'Checks and standardizes video filenames before organizing.'
+        : 'پیش از مرتب‌سازی، فایل‌های ویدیویی غیراستاندارد بررسی و نام‌گذاری می‌شوند.',
+      enabled: settings.includeRename,
+    },
     {
       id: 'auto',
       code: 'AUTO',
-      title: 'انتقال و سازمان‌دهی فایل‌ها',
-      detail: settings.newIn.trim()
-        ? `فایل‌های دانلودشده به پوشه مربوطه یا پوشه جدید داخل «${settings.newIn.trim()}» منتقل می‌شوند.`
-        : 'فایل‌های دانلودشده به پوشه مربوطه یا پوشه جدید در ریشه کتابخانه منتقل می‌شوند.',
-      enabled: true,
+      title: isEn ? 'Move & organize files' : 'انتقال و سازمان‌دهی فایل‌ها',
+      detail: isEn
+        ? newIn
+          ? `Moves loose downloads into matching folders or new folders inside "${newIn}".`
+          : 'Moves loose downloads into matching folders or new folders in the library root.'
+        : newIn
+          ? `فایل‌های دانلودشده به پوشه مربوطه یا پوشه جدید داخل «${newIn}» منتقل می‌شوند.`
+          : 'فایل‌های دانلودشده به پوشه مربوطه یا پوشه جدید در ریشه کتابخانه منتقل می‌شوند.',
+      enabled: settings.auto ?? true,
     },
     {
       id: 'fixnames',
       code: 'FIXNAMES',
-      title: 'اصلاح نام پوشه‌ها',
-      detail: 'نام پوشه‌های نادرست با فیلتر سخت‌گیرانه عناوین فارسی بررسی و اصلاح می‌شوند.',
-      enabled: true,
+      title: isEn ? 'Fix folder names' : 'اصلاح نام پوشه‌ها',
+      detail: isEn
+        ? 'Removes false-positive Persian noise, channel tags, and tutorial text.'
+        : 'نام پوشه‌های نادرست با فیلتر سخت‌گیرانه عناوین فارسی بررسی و اصلاح می‌شوند.',
+      enabled: settings.fixnames ?? true,
     },
     {
       id: 'dupes',
       code: 'DUPES',
-      title: 'ادغام پوشه‌های تکراری',
-      detail: 'پوشه‌هایی که مربوط به یک انیمه یا مانهوا هستند شناسایی و ادغام می‌شوند.',
+      title: isEn ? 'Merge duplicate folders' : 'ادغام پوشه‌های تکراری',
+      detail: isEn
+        ? 'Detects folders belonging to the same series and merges them into the main folder.'
+        : 'پوشه‌هایی که مربوط به یک انیمه یا مانهوا هستند شناسایی و ادغام می‌شوند.',
       enabled: settings.dupes,
     },
     {
       id: 'covers',
       code: 'COVERS + ICONS',
-      title: 'کاور و آیکون پوشه‌ها',
-      detail: 'دریافت کاورهای جاافتاده و ساخت آیکون پوشه برای سری‌های بدون تصویر.',
-      enabled: true,
+      title: isEn ? 'Covers & folder icons' : 'کاور و آیکون پوشه‌ها',
+      detail: isEn
+        ? 'Audits/downloads missing covers and builds Windows folder icons.'
+        : 'دریافت کاورهای جاافتاده و ساخت آیکون پوشه برای سری‌های بدون تصویر.',
+      enabled: settings.covers ?? true,
     },
     {
       id: 'episodes',
       code: 'EPISODES',
-      title: 'بررسی قسمت‌های جاافتاده',
-      detail: 'فهرست قسمت‌های کمبود در فایل missing_episodes.csv ثبت می‌شود.',
-      enabled: true,
+      title: isEn ? 'Check missing episodes' : 'بررسی قسمت‌های جاافتاده',
+      detail: isEn
+        ? 'Exports detected episode gaps to missing_episodes.csv.'
+        : 'فهرست قسمت‌های کمبود در فایل missing_episodes.csv ثبت می‌شود.',
+      enabled: settings.episodes ?? true,
     },
     {
       id: 'fetch',
       code: 'FETCH',
-      title: 'دریافت قسمت‌های جاافتاده از تلگرام',
-      detail:
-        activeChannelCount > 0
+      title: isEn ? 'Fetch missing episodes from Telegram' : 'دریافت قسمت‌های جاافتاده از تلگرام',
+      detail: isEn
+        ? activeChannelCount > 0
+          ? `Searches ${activeChannelCount} active Telegram channels and forwards to Saved Messages.`
+          : 'No active channel selected; enable at least one channel first.'
+        : activeChannelCount > 0
           ? `جستجو در ${activeChannelCount} کانال فعال تلگرام و ارسال به Saved Messages.`
           : 'هیچ کانال فعالی انتخاب نشده؛ قبل از اجرا حداقل یک کانال را فعال کنید.',
       enabled: settings.fetch && activeChannelCount > 0,
+    },
+    {
+      id: 'clean',
+      code: 'CLEAN',
+      title: isEn ? 'Health & duplicate file check' : 'بررسی سلامت و فایل‌های تکراری',
+      detail: isEn
+        ? 'Finds incomplete downloads, 0-byte files, and exact SHA-256 duplicates.'
+        : 'فایل‌های نیمه‌کاره، خالی (۰ بایت) و تکراری واقعی را شناسایی می‌کند.',
+      enabled: settings.clean ?? true,
     },
   ];
 }
@@ -436,8 +498,13 @@ export function loadAutopilotSettings(rawJson: string | null): AutopilotSettings
     return {
       folderPath: typeof parsed.folderPath === 'string' ? parsed.folderPath : '',
       newIn: typeof parsed.newIn === 'string' ? parsed.newIn : '',
+      auto: typeof parsed.auto === 'boolean' ? parsed.auto : true,
+      fixnames: typeof parsed.fixnames === 'boolean' ? parsed.fixnames : true,
       dupes: typeof parsed.dupes === 'boolean' ? parsed.dupes : true,
+      covers: typeof parsed.covers === 'boolean' ? parsed.covers : true,
+      episodes: typeof parsed.episodes === 'boolean' ? parsed.episodes : true,
       fetch: typeof parsed.fetch === 'boolean' ? parsed.fetch : true,
+      clean: typeof parsed.clean === 'boolean' ? parsed.clean : true,
       includeRename: Boolean(parsed.includeRename),
     };
   } catch {

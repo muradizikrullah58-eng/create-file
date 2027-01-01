@@ -16,9 +16,12 @@ import {
   getChannelSpeedNotice,
   type ChannelItem,
 } from '../utils/channels';
+import { formatNum, type Lang } from '../utils/i18n';
+import { ToggleSwitch } from './ToggleSwitch';
 
 export interface ChannelTableProps {
   channels: readonly ChannelItem[];
+  lang?: Lang;
   onToggle: (id: string) => void;
   onRequestDelete: (item: ChannelItem) => void;
   onReorder: (fromIndex: number, toIndex: number) => void;
@@ -30,12 +33,14 @@ type StatusFilter = 'all' | 'enabled' | 'disabled';
 
 export function ChannelTable({
   channels,
+  lang = 'fa',
   onToggle,
   onRequestDelete,
   onReorder,
   onRequestReset,
   onOpenBulkAdd,
 }: ChannelTableProps) {
+  const isEn = lang === 'en';
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -45,7 +50,14 @@ export function ChannelTable({
     () => channels.filter((c) => c.enabled).length,
     [channels]
   );
-  const speedNotice = getChannelSpeedNotice(activeCount);
+  const rawNotice = getChannelSpeedNotice(activeCount);
+  const speedTitle = isEn
+    ? rawNotice.level === 'low'
+      ? 'Fewer than the recommended 8–12 active channels (faster search, narrower coverage).'
+      : rawNotice.level === 'optimal'
+        ? 'Active channel count is in the optimal 8–12 range.'
+        : '8–12 channels gives the best speed; each extra channel slows down searches.'
+    : rawNotice.title;
 
   const isFiltering = query.trim().length > 0 || statusFilter !== 'all';
 
@@ -99,30 +111,30 @@ export function ChannelTable({
       {/* Counter & speed advisory */}
       <div
         className={`flex flex-col gap-2 rounded-lg border px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${
-          speedNotice.level === 'high'
+          rawNotice.level === 'high'
             ? 'border-amber-200 bg-amber-50/80 text-amber-900'
-            : speedNotice.level === 'optimal'
+            : rawNotice.level === 'optimal'
               ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
               : 'border-slate-200 bg-slate-50 text-slate-700'
         }`}
       >
         <div className="flex items-start gap-2 text-xs leading-6 sm:items-center sm:text-sm">
-          {speedNotice.level === 'high' ? (
+          {rawNotice.level === 'high' ? (
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 sm:mt-0" />
-          ) : speedNotice.level === 'optimal' ? (
+          ) : rawNotice.level === 'optimal' ? (
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 sm:mt-0" />
           ) : (
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-500 sm:mt-0" />
           )}
-          <span>{speedNotice.title}</span>
+          <span>{speedTitle}</span>
         </div>
         <div className="flex shrink-0 items-center gap-4 text-xs font-medium tabular-nums sm:text-sm">
           <span>
-            فعال: <strong className="font-semibold">{activeCount}</strong>
+            {isEn ? 'Active:' : 'فعال:'} <strong className="font-semibold">{formatNum(activeCount, lang)}</strong>
           </span>
           <span className="text-slate-400">|</span>
           <span>
-            کل: <strong className="font-semibold">{channels.length}</strong>
+            {isEn ? 'Total:' : 'کل:'} <strong className="font-semibold">{formatNum(channels.length, lang)}</strong>
           </span>
         </div>
       </div>
@@ -131,27 +143,27 @@ export function ChannelTable({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative flex-1 sm:max-w-xs">
-            <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="جستجو در نام کانال‌ها..."
-              aria-label="جستجو در نام کانال‌ها"
-              className="w-full rounded-lg border border-slate-300 bg-white py-2 pr-9 pl-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              placeholder={isEn ? 'Search channel names...' : 'جستجو در نام کانال‌ها...'}
+              aria-label={isEn ? 'Search channel names' : 'جستجو در نام کانال‌ها'}
+              className="w-full rounded-lg border border-slate-300 bg-white py-2 ps-9 pe-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
             />
           </div>
 
           <div
             role="group"
-            aria-label="فیلتر وضعیت"
+            aria-label={isEn ? 'Status filter' : 'فیلتر وضعیت'}
             className="inline-flex w-full rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium sm:w-auto"
           >
             {(
               [
-                ['all', 'همه'],
-                ['enabled', 'فعال'],
-                ['disabled', 'غیرفعال'],
+                ['all', isEn ? 'All' : 'همه'],
+                ['enabled', isEn ? 'Enabled' : 'فعال'],
+                ['disabled', isEn ? 'Disabled' : 'غیرفعال'],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -176,21 +188,31 @@ export function ChannelTable({
           className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          بازگردانی پیش‌فرض‌ها
+          {isEn ? 'Restore Defaults' : 'بازگردانی پیش‌فرض‌ها'}
         </button>
       </div>
 
       {/* Data table */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[600px] text-right text-sm">
+          <table className={`w-full min-w-[600px] text-sm ${isEn ? 'text-left' : 'text-right'}`}>
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
-                <th className="w-28 px-4 py-3 text-right">ترتیب جستجو</th>
-                <th className="px-4 py-3 text-right">شناسه کانال</th>
-                <th className="w-36 px-4 py-3 text-right">وضعیت</th>
-                <th className="w-36 px-4 py-3 text-right">منبع</th>
-                <th className="w-24 px-4 py-3 text-center">حذف</th>
+                <th className={`w-28 px-4 py-3 ${isEn ? 'text-left' : 'text-right'}`}>
+                  {isEn ? 'Priority' : 'ترتیب جستجو'}
+                </th>
+                <th className={`px-4 py-3 ${isEn ? 'text-left' : 'text-right'}`}>
+                  {isEn ? 'Channel ID' : 'شناسه کانال'}
+                </th>
+                <th className={`w-36 px-4 py-3 ${isEn ? 'text-left' : 'text-right'}`}>
+                  {isEn ? 'Status' : 'وضعیت'}
+                </th>
+                <th className={`w-36 px-4 py-3 ${isEn ? 'text-left' : 'text-right'}`}>
+                  {isEn ? 'Source' : 'منبع'}
+                </th>
+                <th className="w-24 px-4 py-3 text-center">
+                  {isEn ? 'Remove' : 'حذف'}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -199,13 +221,21 @@ export function ChannelTable({
                   <td colSpan={5} className="px-4 py-12 text-center">
                     <p className="text-sm font-medium text-slate-700">
                       {channels.length === 0
-                        ? 'هیچ کانالی در لیست وجود ندارد.'
-                        : 'کانالی با این فیلتر پیدا نشد.'}
+                        ? isEn
+                          ? 'No channels in the list.'
+                          : 'هیچ کانالی در لیست وجود ندارد.'
+                        : isEn
+                          ? 'No channels match this filter.'
+                          : 'کانالی با این فیلتر پیدا نشد.'}
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
                       {channels.length === 0
-                        ? 'از کادر بالا یا دکمه افزودن گروهی کانال‌های موردنظر خود را اضافه کنید.'
-                        : 'عبارت جستجو یا فیلتر وضعیت را تغییر دهید.'}
+                        ? isEn
+                          ? 'Add channels using the bar above or Bulk Add.'
+                          : 'از کادر بالا یا دکمه افزودن گروهی کانال‌های موردنظر خود را اضافه کنید.'
+                        : isEn
+                          ? 'Try changing the search query or status filter.'
+                          : 'عبارت جستجو یا فیلتر وضعیت را تغییر دهید.'}
                     </p>
                     {channels.length === 0 && (
                       <div className="mt-4 flex items-center justify-center gap-2">
@@ -214,14 +244,14 @@ export function ChannelTable({
                           onClick={onOpenBulkAdd}
                           className="rounded-lg bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800"
                         >
-                          افزودن گروهی
+                          {isEn ? 'Bulk Add' : 'افزودن گروهی'}
                         </button>
                         <button
                           type="button"
                           onClick={onRequestReset}
                           className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
-                          بازگردانی پیش‌فرض‌ها
+                          {isEn ? 'Restore Defaults' : 'بازگردانی پیش‌فرض‌ها'}
                         </button>
                       </div>
                     )}
@@ -254,8 +284,12 @@ export function ChannelTable({
                           <span
                             title={
                               isFiltering
-                                ? 'برای جابه‌جایی، ابتدا فیلتر را پاک کنید'
-                                : 'بکشید و رها کنید'
+                                ? isEn
+                                  ? 'Clear filters to reorder rows'
+                                  : 'برای جابه‌جایی، ابتدا فیلتر را پاک کنید'
+                                : isEn
+                                  ? 'Drag and drop to reorder'
+                                  : 'بکشید و رها کنید'
                             }
                             className={`inline-flex p-0.5 ${
                               isFiltering
@@ -273,7 +307,7 @@ export function ChannelTable({
                               type="button"
                               disabled={isFiltering || realIndex === 0}
                               onClick={() => onReorder(realIndex, realIndex - 1)}
-                              aria-label={`بالا بردن ${item.id}`}
+                              aria-label={isEn ? `Move ${item.id} up` : `بالا بردن ${item.id}`}
                               className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
                             >
                               <ArrowUp className="h-3 w-3" />
@@ -282,7 +316,7 @@ export function ChannelTable({
                               type="button"
                               disabled={isFiltering || realIndex === channels.length - 1}
                               onClick={() => onReorder(realIndex, realIndex + 1)}
-                              aria-label={`پایین بردن ${item.id}`}
+                              aria-label={isEn ? `Move ${item.id} down` : `پایین بردن ${item.id}`}
                               className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
                             >
                               <ArrowDown className="h-3 w-3" />
@@ -303,52 +337,47 @@ export function ChannelTable({
                           </span>
                           {isPrimary && (
                             <span className="text-xs text-blue-700">
-                              کانال اصلی انیمیشن
+                              {isEn ? 'Primary anime channel' : 'کانال اصلی انیمیشن'}
                             </span>
                           )}
                           {item.isNumeric && (
                             <span className="text-xs text-slate-400">
-                              شناسه عددی
+                              {isEn ? 'Numeric ID' : 'شناسه عددی'}
                             </span>
                           )}
                         </div>
                       </td>
 
                       <td className="px-4 py-2">
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={item.enabled}
-                          aria-label={`${item.enabled ? 'غیرفعال کردن' : 'فعال کردن'} ${item.id}`}
-                          onClick={() => onToggle(item.id)}
-                          className="inline-flex items-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 rounded-md"
-                        >
-                          <span
-                            className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
-                              item.enabled ? 'bg-emerald-600' : 'bg-slate-300'
-                            }`}
-                          >
-                            <span
-                              className={`pointer-events-none absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-xs transition-all ${
-                                item.enabled ? 'left-0.5' : 'left-4.5'
-                              }`}
-                            />
-                          </span>
-                          <span className={`text-xs ${item.enabled ? 'text-emerald-700 font-medium' : 'text-slate-500'}`}>
-                            {item.enabled ? 'فعال' : 'غیرفعال'}
-                          </span>
-                        </button>
+                        <ToggleSwitch
+                          checked={item.enabled}
+                          onChange={() => onToggle(item.id)}
+                          showLabel
+                          onLabel={isEn ? 'Enabled' : 'فعال'}
+                          offLabel={isEn ? 'Disabled' : 'غیرفعال'}
+                          ariaLabel={
+                            isEn
+                              ? `${item.enabled ? 'Disable' : 'Enable'} ${item.id}`
+                              : `${item.enabled ? 'غیرفعال کردن' : 'فعال کردن'} ${item.id}`
+                          }
+                        />
                       </td>
 
                       <td className="px-4 py-2 text-xs text-slate-600">
-                        {item.source === 'default' ? 'پیش‌فرض' : 'افزوده‌ی کاربر'}
+                        {item.source === 'default'
+                          ? isEn
+                            ? 'Default'
+                            : 'پیش‌فرض'
+                          : isEn
+                            ? 'User added'
+                            : 'افزوده‌ی کاربر'}
                       </td>
 
                       <td className="px-4 py-2 text-center">
                         <button
                           type="button"
                           onClick={() => onRequestDelete(item)}
-                          aria-label={`حذف ${item.id}`}
+                          aria-label={isEn ? `Remove ${item.id}` : `حذف ${item.id}`}
                           className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -363,7 +392,9 @@ export function ChannelTable({
         </div>
         {isFiltering && channels.length > 0 && (
           <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-2 text-xs text-slate-500">
-            برای جابه‌جایی ترتیب با کشیدن ردیف‌ها، عبارت جستجو و فیلتر وضعیت را روی «همه» بگذارید.
+            {isEn
+              ? 'Reset search and filter to "All" to reorder rows by dragging.'
+              : 'برای جابه‌جایی ترتیب با کشیدن ردیف‌ها، عبارت جستجو و فیلتر وضعیت را روی «همه» بگذارید.'}
           </div>
         )}
       </div>

@@ -28,6 +28,7 @@ if errorlevel 1 exit /b 1
 
 copy /Y "public\assets\aistudio\anime_all_4cd1b0bc.py" "build_stage\anime_all.py" >nul
 copy /Y "public\assets\aistudio\rename_episodes_45d13645.py" "build_stage\rename_episodes.py" >nul
+python -c "from pathlib import Path; from PIL import Image; p=Path('public/assets/aistudio/logo_cb2f2fc5.png'); p.is_file() and Image.open(p).convert('RGBA').save('build_stage/app_icon.ico', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
 
 (
   echo @echo off
@@ -52,6 +53,7 @@ copy /Y "public\assets\aistudio\rename_episodes_45d13645.py" "build_stage\rename
 echo.
 echo [2/4] Building windowed GUI EXE (no terminal!) + CLI fallback EXEs ...
 pyinstaller --onefile --noconsole --clean --noconfirm --name anime_all-GUI --distpath release_bin ^
+  --icon=build_stage\app_icon.ico ^
   --paths build_stage ^
   --add-data "dist;dist" ^
   --add-data "build_stage\anime_all.py;scripts_src" ^

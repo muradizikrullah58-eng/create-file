@@ -7,6 +7,7 @@ export interface ConfirmDialogProps {
   description: string;
   confirmLabel: string;
   cancelLabel?: string;
+  closeLabel?: string;
   variant?: 'danger' | 'primary';
   onConfirm: () => void;
   onCancel: () => void;
@@ -18,6 +19,7 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   cancelLabel = 'انصراف',
+  closeLabel = 'بستن',
   variant = 'danger',
   onConfirm,
   onCancel,
@@ -51,7 +53,7 @@ export function ConfirmDialog({
         <button
           type="button"
           onClick={onCancel}
-          aria-label="بستن"
+          aria-label={closeLabel}
           className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
         >
           <X className="h-4 w-4" />
