@@ -33,12 +33,14 @@ export interface LocalRunResult {
 // ---------------------------------------------------------------------------
 
 const VIDEO_EXTS = new Set(['.mkv', '.mp4', '.avi', '.mov', '.wmv', '.m4v', '.webm', '.ts', '.flv']);
-const BOOK_EXTS = new Set(['.pdf', '.cbz', '.cbr', '.epub', '.zip', '.rar']);
+const BOOK_EXTS = new Set(['.pdf', '.cbz', '.cbr', '.epub', '.zip', '.rar', '.7z']);
 const INCOMPLETE_EXTS = new Set(['.part', '.crdownload', '.tmp', '.download', '.aria2', '.opdownload']);
 const COVER_NAMES = new Set(['cover.jpg', 'cover.jpeg', 'cover.png', 'cover.webp', 'folder.jpg', 'poster.jpg']);
 const ICON_NAMES = new Set(['folder.ico', 'icon.ico', 'desktop.ini']);
 const IGNORED_FOLDERS = new Set(['good', 'broken', 'duplicates', 'season 1', 'season 2', 'season 3', 'season 4']);
-const STANDARD_EP_RE = /^@AniPlus_.+_\d{3,4}p_(?:هاردساب|سافت‌ساب|دوبله)_Ep\d+(?:\.5)?(?:v\d)?$/i;
+const STANDARD_EP_RE = /^@AniPlus_.+_\d{3,4}p_(?:هاردساب|سافت‌ساب|دوبله)_Ep\d+(?:\.5)?(?:v\d)?$|^@AniPlus_.+_Ch\d+(?:\.\d+)?$/i;
+const UN_VIDEO_EXTS = new Set(['.mkv', '.mp4', '.avi']);
+const UN_CHAPTER_MARK_RE = /(?<![A-Za-z])(?:chapter|chap|cha|ch|چپتر|قسمت)\.?\s*[\[(]?\s*(\d{1,4}(?:\.\d{1,2})?)(?![A-Za-z0-9])\s*[\])]?/i;
 
 // Strengthened Persian title false-positive filters (synced with anime_all.py)
 const FA_CHANNEL_WORDS = new Set([
@@ -183,12 +185,49 @@ function normalizeSeriesKey(name: string): string {
     .trim();
 }
 
+const CURRENT_MAX_YEAR = new Date().getFullYear() + 1;
+
 function extractReleaseYear(folderName: string): string | null {
   const norm = toAsciiDigits(folderName);
-  const bracketed = norm.match(/[\[(]\s*((?:19[7-9]\d|20[0-3]\d))\s*[\])]/);
-  if (bracketed) return bracketed[1];
-  const trailing = norm.match(/\b(19[7-9]\d|20[0-3]\d)\b/);
-  return trailing ? trailing[1] : null;
+  // 1) Prefer bracketed years [2025] / (2007-2009) from right to left (matches anime_all.py last_year)
+  const brackets = [...norm.matchAll(/[\[(]([^\]\)]*)[\])]/g)].reverse();
+  for (const m of brackets) {
+    const yrs = [...m[1].matchAll(/(?<!\d)((?:19|20)\d{2})(?!\d)/g)]
+      .map((y) => Number.parseInt(y[1], 10))
+      .filter((y) => y <= CURRENT_MAX_YEAR);
+    if (yrs.length > 0) return String(Math.max(...yrs));
+  }
+  // 2) Trailing year "Name 2025" / "Name 2007-2009"
+  const trailing = norm.match(/(?<!\d)((?:19|20)\d{2}(?:\s*[-~_]\s*(?:19|20)\d{2})*)\s*$/);
+  if (trailing) {
+    const yrs = [...trailing[1].matchAll(/(?<!\d)((?:19|20)\d{2})(?!\d)/g)]
+      .map((y) => Number.parseInt(y[1], 10))
+      .filter((y) => y <= CURRENT_MAX_YEAR);
+    if (yrs.length > 0) return String(Math.max(...yrs));
+  }
+  // 3) Raw release name ".2025." or "_2025_"
+  for (const m of norm.matchAll(/(?<!\d)((?:19|20)\d{2})(?!\d)/g)) {
+    const idx = m.index ?? 0;
+    const before = idx > 0 ? norm[idx - 1] : ' ';
+    const after = idx + m[1].length < norm.length ? norm[idx + m[1].length] : ' ';
+    const yr = Number.parseInt(m[1], 10);
+    if ((before === '.' || before === '_') && (after === '.' || after === '_') && yr <= CURRENT_MAX_YEAR) {
+      return m[1];
+    }
+  }
+  return null;
+}
+
+function extractExplicitSeason(stem: string): number | null {
+  const s = normalizeFa(stem).replace(/_/g, ' ');
+  const se = s.match(/(?<![A-Za-z0-9])S(\d{1,2})[\s._-]*E(?:P)?\s*\d{1,4}(?!\d)/i);
+  if (se) return Number.parseInt(se[1], 10);
+  const ord = s.match(/(?<![A-Za-z0-9])(\d{1,2})(?:st|nd|rd|th)[\s._-]*season\b/i);
+  if (ord) return Number.parseInt(ord[1], 10);
+  const explicit = s.match(/(?<![A-Za-z0-9])(?:season|فصل)[\s._-]*(\d{1,2})(?![A-Za-z0-9])/i);
+  if (explicit) return Number.parseInt(explicit[1], 10);
+  const standalone = s.match(/(?<![A-Za-z0-9])S(\d{1,2})(?![A-Za-z0-9])/i);
+  return standalone ? Number.parseInt(standalone[1], 10) : null;
 }
 
 /** Extract episode number safely from a video filename (returns null if ambiguous multi-ep or missing). */
@@ -196,14 +235,15 @@ export function extractEpisodeNumber(filename: string): { ep: number | null; amb
   const stem = toAsciiDigits(getStem(filename));
 
   // Detect multi-episode ranges like Ep01-02 or E01-E03
-  if (/(?:ep?|episode|قسمت)[\s._-]*\d{1,3}\s*[-~&]\s*(?:ep?|episode|قسمت)?[\s._-]*\d{1,3}/i.test(stem)) {
+  if (/(?:ep?|episode|قسمت)[\s._-]*\d{1,4}\s*[-~&]\s*(?:ep?|episode|قسمت)?[\s._-]*\d{1,4}/i.test(stem)) {
     return { ep: null, ambiguous: true };
   }
 
   const patterns = [
-    /(?:ep|episode|قسمت)[\s._-]*(\d{1,3})(?!\d)/i,
-    /\bS\d{1,2}E(\d{1,3})(?!\d)/i,
-    /\bE(\d{1,3})(?!\d)/i,
+    /(?:ep|episode|قسمت)[\s._-]*(\d{1,4})(?!\d)/i,
+    /\bS\d{1,2}[\s._-]*E(\d{1,4})(?!\d)/i,
+    /\bE(\d{1,4})(?!\d)/i,
+    /\s-\s*(\d{1,4})(?:v\d)?(?:\s*-\s|\s*$)/i,
     /[\s._-]+(\d{1,3})(?:v\d)?$/i,
   ];
 
@@ -211,8 +251,7 @@ export function extractEpisodeNumber(filename: string): { ep: number | null; amb
     const m = stem.match(re);
     if (m) {
       const n = Number.parseInt(m[1], 10);
-      if (n >= 0 && n <= 999) {
-        // Guard against matching 720 / 480 / 1080 resolution
+      if (n >= 0 && n <= 9999) {
         if (n === 480 || n === 720 || n === 1080 || n === 2160) continue;
         return { ep: n, ambiguous: false };
       }
@@ -221,36 +260,295 @@ export function extractEpisodeNumber(filename: string): { ep: number | null; amb
   return { ep: null, ambiguous: false };
 }
 
-function detectQualityTag(filename: string): string {
-  const s = toAsciiDigits(filename).toLowerCase();
-  if (s.includes('2160') || s.includes('4k')) return '2160p';
-  if (s.includes('1080')) return '1080p';
-  if (s.includes('720')) return '720p';
-  if (s.includes('480')) return '480p';
-  if (s.includes('360')) return '360p';
-  return '720p';
-}
-
-function detectSubTag(filename: string): string {
-  const s = normalizeFa(filename).toLowerCase();
-  if (s.includes('دوبله') || s.includes('dub') || s.includes('farsi dub')) return 'دوبله';
-  if (s.includes('هاردساب') || s.includes('hardsub') || s.includes('hs')) return 'هاردساب';
-  return 'سافت‌ساب';
-}
-
 function cleanEnglishBaseName(filename: string): string {
   let s = toAsciiDigits(getStem(filename))
+    .replace(/^\s*\[@\w+\]\s*\d{1,4}\s+(?=[A-Za-z])/, '')
     .replace(/@[A-Za-z][A-Za-z0-9_]{2,}/g, ' ')
     .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
-    .replace(/\b(?:2160p|4k|1080p|720p|480p|360p|x264|x265|hevc|10bit|web[- ]?dl|bluray|softsub|hardsub|dub|farsi)\b/gi, ' ')
-    .replace(/(?:ep|episode|قسمت)[\s._-]*\d{1,3}(?:v\d)?/gi, ' ')
-    .replace(/\bS\d{1,2}E\d{1,3}\b/gi, ' ')
+    .replace(/(?<![A-Za-z])(?:ch|chapter)\.?[\s._-]*\d{1,4}(?:\.\d)?(?![A-Za-z\d])/gi, ' ')
+    .replace(/\b(?:2160p|4k|1080p|720p|480p|360p|x264|x265|h264|h265|hevc|avc|10bit|8bit|web[- ]?dl|web[- ]?rip|bluray|bdrip|brrip|hdtv|softsub|hardsub|dub|dubbed|farsi)\b/gi, ' ')
+    .replace(/(?:ep|episode|قسمت)[\s._-]*\d{1,4}(?:\.5)?(?:v\d)?/gi, ' ')
+    .replace(/\bS\d{1,2}[\s._-]*E(?:P)?\s*\d{1,4}\b/gi, ' ')
+    .replace(/\b(?:season\s*\d{1,2}|S\d{1,2})\b/gi, ' ')
     .replace(/[\u0600-\u06FF]+/g, ' ')
     .replace(/[._-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!s) s = 'Episode';
   return s.replace(/\s+/g, '_');
+}
+
+interface ParsedRenameEpisode {
+  file: LocalFileRef;
+  dir: string;
+  title: string;
+  season: number;
+  number: string; // exact digits, e.g. "05", "5", "12.5", "05v2"
+  value: number;
+  quality: string;
+  sub: string;
+  problems: string[];
+  notes: string[];
+  newName: string;
+  seriesKey: string;
+  book?: boolean;
+  marked?: boolean;
+  usedDefaultName?: boolean;
+}
+
+const UN_DEC = '\x00';
+const UN_NUM_SRC = `\\d{1,4}(?:${UN_DEC}5)?(?:v\\d)?`;
+const UN_SUB_PATTERNS: readonly [string, RegExp][] = [
+  ['هاردساب', /هارد\s*-?\s*ساب|hard\s*-?\s*sub(?:bed)?|\bh-?sub\b/gi],
+  ['سافت‌ساب', /سافت\s*-?\s*ساب|soft\s*-?\s*sub(?:bed)?/gi],
+  ['دوبله', /دوبله(?:\s*فارسی)?|\bdubbed\b/gi],
+];
+const UN_JUNK_RE = /web[\s-]?dl|web[\s-]?rip|blu[\s-]?ray|bd[\s-]?rip|\bbd\b|hdtv|\b[xh][\s]?26[45]\b|\bhevc\b|\bavc\b|\b(?:8|10)[\s-]?bit\b|\b(?:aac|flac|opus|ac3)\b/gi;
+
+function parseUnifyBook(
+  file: LocalFileRef,
+  options: { defaultName?: string; isEn?: boolean }
+): ParsedRenameEpisode {
+  const isEn = Boolean(options.isEn);
+  const dir = file.relPath.includes('/') ? file.relPath.slice(0, file.relPath.lastIndexOf('/')) : '';
+  const ep: ParsedRenameEpisode = {
+    file,
+    dir,
+    title: '',
+    season: 1,
+    number: '',
+    value: 0,
+    quality: '',
+    sub: '',
+    problems: [],
+    notes: [],
+    newName: '',
+    seriesKey: '',
+    book: true,
+    marked: true,
+  };
+
+  let s = normalizeFa(getStem(file.name))
+    .replace(/\s*\(\d{1,2}\)\s*$/, '')
+    .replace(/@AniPlus/gi, ' ')
+    .replace(/@[A-Za-z0-9]+(?:_[A-Z0-9]+(?![a-z]))*/g, ' ')
+    .replace(/[_\u200c\u200e\u200f]+/g, ' ')
+    .replace(/(?<!\d)\.|\.(?!\d)/g, ' ')
+    .replace(/[\[\(\{]([^\]\)\}]*)[\]\)\}]/g, (_, inner: string) =>
+      /^\s*\d{1,4}(?:\.\d+)?\s*$/.test(inner) ? ` ${inner.trim()} ` : ' '
+    );
+
+  const wordsOf = (text: string): string[] => {
+    const cleaned = text.replace(/[\u0600-\u06FF<>:"/\\|?*]+/g, ' ');
+    let words = cleaned.split(/[\s-]+/).filter(Boolean);
+    if (words.length === 1) {
+      words = words[0]
+        .replace(/(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g, ' ')
+        .split(/\s+/)
+        .filter(Boolean);
+    }
+    return words;
+  };
+
+  let match: RegExpMatchArray | null = s.match(UN_CHAPTER_MARK_RE);
+  let words: string[] = [];
+  if (match && match.index !== undefined) {
+    words = wordsOf(s.slice(0, match.index));
+    if (words.length === 0) {
+      const after = wordsOf(s.slice(match.index + match[0].length));
+      words = after.length > 1 ? after : [];
+    }
+  } else {
+    match = s.match(/(?<![A-Za-z0-9.])(\d{1,4}(?:\.\d{1,2})?)\s*$/);
+    words = match && match.index !== undefined ? wordsOf(s.slice(0, match.index)) : wordsOf(s);
+    ep.marked = false;
+  }
+
+  if (match && match[1]) {
+    ep.number = match[1];
+    ep.value = Number.parseFloat(ep.number);
+  } else {
+    ep.problems.push(isEn ? 'Chapter number uncertain' : 'شماره چپتر با اطمینان پیدا نشد');
+  }
+
+  if (words.length > 0) {
+    ep.title = words.join('_');
+  } else if (options.defaultName?.trim()) {
+    ep.title = options.defaultName.trim().split(/\s+/).join('_');
+    ep.usedDefaultName = true;
+  }
+  if (!ep.title) {
+    ep.problems.push(isEn ? 'Series title missing (use --name)' : 'نام اثر در نام فایل نیست (گزینه --name)');
+  }
+  if (file.size === 0) {
+    ep.problems.push(isEn ? 'Corrupt file (zero bytes)' : 'فایل خراب است (حجم صفر)');
+  }
+  const lowered = ep.title.toLowerCase().replace(/^the_/, '').replace(/[\W_]+/g, '');
+  ep.seriesKey = `ch:${lowered}::S1`;
+  return ep;
+}
+
+function similarityRatio(a: string, b: string): number {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const dp: number[] = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    let prev = i - 1;
+    dp[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const temp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = temp;
+    }
+  }
+  return 1 - dp[b.length] / Math.max(a.length, b.length);
+}
+
+function parseUnifyEpisode(
+  file: LocalFileRef,
+  options: { defaultSub?: string; defaultName?: string; isEn?: boolean }
+): ParsedRenameEpisode {
+  const isEn = Boolean(options.isEn);
+  const dir = file.relPath.includes('/') ? file.relPath.slice(0, file.relPath.lastIndexOf('/')) : '';
+  const ep: ParsedRenameEpisode = {
+    file,
+    dir,
+    title: '',
+    season: 1,
+    number: '',
+    value: 0,
+    quality: '',
+    sub: '',
+    problems: [],
+    notes: [],
+    newName: '',
+    seriesKey: '',
+  };
+
+  let s = normalizeFa(getStem(file.name))
+    .replace(/[_\u200c\u200e\u200f]+/g, ' ')
+    .replace(/@[A-Za-z0-9]+/g, ' ')
+    .replace(/\b(?:aac|ddp?\+?|dts|ac3)\s?\d\.\d\b/gi, ' ')
+    .replace(/(?<=\d)\.(?=5(?![0-9A-Za-z]))/g, UN_DEC)
+    .replace(/\./g, ' ');
+
+  // 1) Quality — NEVER guess when missing!
+  const quals = new Set<string>();
+  for (const m of s.matchAll(/(?<!\d)(2160|1080|720|480)p(?![a-z])/gi)) quals.add(`${m[1]}p`);
+  for (const m of s.matchAll(/(?<!\d)\d{3,4}\s?[x×]\s?(2160|1080|720|480)(?!\d)/gi)) quals.add(`${m[1]}p`);
+  s = s
+    .replace(/(?<!\d)(?:\d{3,4}\s?[x×]\s?)?(?:2160|1080|720|480)p(?![a-z])/gi, ' ')
+    .replace(/(?<!\d)\d{3,4}\s?[x×]\s?(?:2160|1080|720|480)(?!\d)/gi, ' ');
+  if (quals.size > 1) {
+    ep.problems.push(isEn ? 'Multiple qualities in filename' : 'چند کیفیت متفاوت در نام فایل است');
+  } else if (quals.size === 1) {
+    ep.quality = [...quals][0];
+  } else {
+    ep.problems.push(isEn ? 'Quality not specified' : 'کیفیت مشخص نیست');
+  }
+
+  // 2) Subtitle type — NEVER guess when missing (unless user provided defaultSub)!
+  const foundSubs: string[] = [];
+  for (const [label, re] of UN_SUB_PATTERNS) {
+    const before = s;
+    s = s.replace(re, ' ');
+    if (s !== before) foundSubs.push(label);
+  }
+  if (foundSubs.length === 1) {
+    ep.sub = foundSubs[0];
+  } else if (foundSubs.length > 1) {
+    ep.problems.push(isEn ? 'Multiple subtitle types in filename' : 'چند نوع زیرنویس در نام فایل است');
+  } else if (options.defaultSub && ['هاردساب', 'سافت‌ساب', 'دوبله'].includes(options.defaultSub.trim())) {
+    ep.sub = options.defaultSub.trim();
+    ep.notes.push(isEn ? `Default sub: ${ep.sub}` : `نوع زیرنویس از تنظیم شما: ${ep.sub}`);
+  } else {
+    ep.problems.push(isEn ? 'Subtitle type unknown (use --sub)' : 'نوع زیرنویس مشخص نیست (گزینه --sub)');
+  }
+
+  // 3) Keep (YYYY) release year as part of title
+  const years: string[] = [];
+  s = s.replace(/\(\s*((?:19|20)\d\d)\s*\)/g, (_, y: string) => {
+    years.push(y);
+    return ` \ue000${years.length - 1} `;
+  });
+
+  // Numeric brackets stay as episode candidates; other brackets (group, CRC) removed
+  const numOnlyRe = new RegExp(`^\\s*${UN_NUM_SRC}\\s*$`);
+  s = s.replace(/[\[\(\{]([^\]\)\}]*)[\]\)\}]/g, (_, inner: string) => (numOnlyRe.test(inner) ? ` ${inner.trim()} ` : ' '));
+  s = s.replace(UN_JUNK_RE, ' ');
+  s = s.replace(/(?<=\d)[\s-]+(?:END|FINAL)[\s-]*$/i, '');
+
+  // 4) Season extraction
+  const seasonPatterns: RegExp[] = [
+    /\bS(\d{1,2})(?=[\s-]*E(?:P)?\s*\d)/i,
+    /\b(\d{1,2})(?:st|nd|rd|th)[\s-]*season\b/i,
+    /\bseason\s*(\d{1,2})\b/i,
+    /فصل\s*(\d{1,2})/,
+    /\bS(\d{1,2})\b/i,
+  ];
+  for (const re of seasonPatterns) {
+    const m = s.match(re);
+    if (m && m.index !== undefined) {
+      ep.season = Number.parseInt(m[1], 10);
+      s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length);
+      break;
+    }
+  }
+
+  // 5) Episode number (exact digits preserved!)
+  if (/\bE?(\d{2,4})\s?-\s?E(\d{2,4})\b/i.test(s)) {
+    ep.problems.push(isEn ? 'Multi-episode file; check manually' : 'فایل چندقسمتی است؛ دستی بررسی شود');
+  }
+  const epRe = new RegExp(`(?:(?<![A-Za-z])(?:episode|ep|e)|قسمت|#)[\\s-]*(${UN_NUM_SRC})(?![A-Za-z0-9])`, 'i');
+  const dashEpRe = new RegExp(`\\s-\\s*(${UN_NUM_SRC})\\s*-\\s`);
+  const endNumRe = new RegExp(`(?<![A-Za-z0-9])(${UN_NUM_SRC})(?![A-Za-z0-9])`, 'g');
+
+  let match: RegExpMatchArray | null = s.match(epRe) || s.match(dashEpRe);
+  let matchIndex = match?.index ?? -1;
+  let matchLen = match?.[0].length ?? 0;
+
+  if (!match) {
+    const allNums = [...s.matchAll(endNumRe)];
+    if (allNums.length > 0) {
+      const last = allNums[allNums.length - 1];
+      const idx = last.index ?? 0;
+      if (!s.slice(idx + last[0].length).replace(/[\s-]+/g, '')) {
+        match = last;
+        matchIndex = idx;
+        matchLen = last[0].length;
+      }
+    }
+  }
+
+  let titlePart = s;
+  if (!match || !match[1]) {
+    ep.problems.push(isEn ? 'Episode number uncertain' : 'شماره قسمت با اطمینان پیدا نشد');
+  } else {
+    ep.number = match[1].replace(UN_DEC, '.');
+    ep.value = Number.parseFloat(ep.number.replace(/v\d$/i, ''));
+    titlePart = s.slice(0, matchIndex);
+    const extra = s.slice(matchIndex + matchLen).replace(/^[\s-]+|[\s-]+$/g, '');
+    if (extra) ep.notes.push(isEn ? `Removed suffix: ${extra}` : `از نام حذف می‌شود: ${extra}`);
+  }
+
+  years.forEach((y, i) => {
+    titlePart = titlePart.replace(`\ue000${i}`, `(${y})`);
+  });
+  titlePart = titlePart.replace(/[<>:"/\\|?*]/g, ' ');
+  ep.title = titlePart
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .join('_');
+
+  if (!ep.title && options.defaultName?.trim()) {
+    ep.title = options.defaultName.trim().split(/\s+/).join('_');
+  }
+  if (!ep.title) {
+    ep.problems.push(isEn ? 'Series title missing (use --name)' : 'نام اثر در نام فایل نیست (گزینه --name)');
+  }
+  ep.seriesKey = `${ep.title.toLowerCase().replace(/[\W_]+/g, '')}::S${ep.season}`;
+  return ep;
 }
 
 // ---------------------------------------------------------------------------
@@ -263,14 +561,22 @@ export function runLocalFixnames(files: readonly LocalFileRef[], mode: 'preview'
   const lines: string[] = [`>>> بررسی نام ${series.size} پوشه با فیلتر سخت‌گیرانه عناوین فارسی...`];
 
   for (const folder of [...series.keys()].sort((a, b) => a.localeCompare(b, 'fa'))) {
-    const parts = folder.split(/\s*[-–—|]\s*/).map((p) => p.trim()).filter(Boolean);
+    // Match anime_all.py clean_folder_name(): split body by '&' while preserving [YYYY] suffix
+    const ym = folder.match(/^(.*?)\s*(\[\d{4}\])?\s*$/);
+    const body = ym?.[1] ?? folder;
+    const yearSuffix = ym?.[2] ? ` ${ym[2]}` : '';
+    const sep = body.includes('&') ? '&' : '';
+    const parts = (sep ? body.split('&') : body.split(/\s*[-–—|]\s*/))
+      .map((p) => p.trim())
+      .filter(Boolean);
     const persianParts = parts.filter((p) => /[\u0600-\u06FF]/.test(p));
     if (persianParts.length === 0) continue;
 
     const badParts = persianParts.filter((p) => !isValidPersianTitle(p));
     if (badParts.length > 0) {
-      const kept = parts.filter((p) => !badParts.includes(p)).join(' - ').trim();
-      const target = kept || folder.replace(/[\u0600-\u06FF]+/g, '').replace(/\s+/g, ' ').trim();
+      const keptBody = parts.filter((p) => !badParts.includes(p)).join(sep || ' - ').trim();
+      const target = (keptBody + yearSuffix).trim() ||
+        (body.replace(/[\u0600-\u06FF\u200c]+/g, '').replace(/\s+/g, ' ').trim() + yearSuffix).trim();
       if (target && target !== folder) {
         items.push({
           kind: 'fixname',
@@ -460,32 +766,50 @@ export function runLocalEpisodes(files: readonly LocalFileRef[]): LocalRunResult
   let totalMissing = 0;
 
   for (const [folder, list] of [...series.entries()].sort((a, b) => a[0].localeCompare(b[0], 'fa'))) {
-    const eps = new Set<number>();
+    const bySeason = new Map<number, Set<number>>();
     for (const f of list) {
       if (!VIDEO_EXTS.has(getExt(f.name))) continue;
+      const stem = normalizeFa(getStem(f.name));
+      const season = extractExplicitSeason(stem) ?? 1;
+      // Handle batch range like E01-E12
+      const range = stem.match(/(?<![A-Za-z])E(?:P)?\.?\s*(\d{1,4})\s*[-~]\s*E?(?:P)?\.?\s*(\d{1,4})(?!\d)/i);
+      if (range) {
+        const a = Number.parseInt(range[1], 10);
+        const b = Number.parseInt(range[2], 10);
+        if (b >= a && b - a < 200) {
+          const s = bySeason.get(season) ?? new Set<number>();
+          for (let n = a; n <= b; n++) s.add(n);
+          bySeason.set(season, s);
+          continue;
+        }
+      }
       const { ep, ambiguous } = extractEpisodeNumber(f.name);
-      if (!ambiguous && ep !== null && ep >= 1) eps.add(ep);
+      if (!ambiguous && ep !== null && ep >= 1) {
+        const s = bySeason.get(season) ?? new Set<number>();
+        s.add(ep);
+        bySeason.set(season, s);
+      }
     }
-    if (eps.size < 2) continue;
-
-    const sorted = [...eps].sort((a, b) => a - b);
-    const minEp = sorted[0];
-    const maxEp = sorted[sorted.length - 1];
-    const missing: number[] = [];
-    for (let i = minEp; i <= maxEp; i++) {
-      if (!eps.has(i)) missing.push(i);
-    }
-
-    if (missing.length > 0) {
-      totalMissing += missing.length;
-      const missStr = missing.map((n) => `Ep${String(n).padStart(2, '0')}`).join(', ');
-      items.push({
-        kind: 'missing',
-        source: folder,
-        reason: `قسمت‌های کمبود: ${missStr}`,
-      });
-      csvRows.push(`"${folder.replace(/"/g, '""')}",${eps.size},"${missStr}"`);
-      lines.push(`[GAP] "${folder}" — موجود: ${eps.size} | کمبود: ${missStr}`);
+    const multiSeason = bySeason.size > 1;
+    for (const [season, eps] of [...bySeason.entries()].sort((a, b) => a[0] - b[0])) {
+      if (eps.size < 2) continue;
+      const sorted = [...eps].sort((a, b) => a - b);
+      const missing: number[] = [];
+      for (let i = 1; i <= sorted[sorted.length - 1]; i++) {
+        if (!eps.has(i)) missing.push(i);
+      }
+      if (missing.length > 0) {
+        totalMissing += missing.length;
+        const missStr = missing.map((n) => `Ep${String(n).padStart(2, '0')}`).join(', ');
+        const label = multiSeason ? `${folder} (S${season})` : folder;
+        items.push({
+          kind: 'missing',
+          source: label,
+          reason: `قسمت‌های کمبود: ${missStr}`,
+        });
+        csvRows.push(`"${label.replace(/"/g, '""')}",${eps.size},"${missStr}"`);
+        lines.push(`[GAP] "${label}" — موجود: ${eps.size} | کمبود: ${missStr}`);
+      }
     }
   }
 
@@ -604,32 +928,42 @@ export function runLocalMovePreview(
   })).filter((s) => s.key.length >= 2);
 
   const items: LocalActionItem[] = [];
-  const rootMedia = files.filter((f) => !f.relPath.includes('/') && (VIDEO_EXTS.has(getExt(f.name)) || BOOK_EXTS.has(getExt(f.name))));
+  const rootMedia = files.filter((f) => {
+    if (f.relPath.includes('/')) return false;
+    const ext = getExt(f.name);
+    if (INCOMPLETE_EXTS.has(ext) || f.size === 0) return false;
+    return VIDEO_EXTS.has(ext) || BOOK_EXTS.has(ext);
+  });
   const lines: string[] = [`>>> بررسی ${rootMedia.length} فایل رهاشده در ریشه‌ی پوشه...`];
 
   for (const f of rootMedia) {
     const fileKey = normalizeSeriesKey(cleanEnglishBaseName(f.name).replace(/_/g, ' '));
     const matched = seriesKeys.find((s) => fileKey && (fileKey.includes(s.key) || s.key.includes(fileKey)));
+    const season = extractExplicitSeason(getStem(f.name));
     if (matched) {
+      const targetDir = season !== null ? `${matched.folder}/Season ${season}` : matched.folder;
       items.push({
         kind: 'move',
         source: f.name,
-        target: `${matched.folder}/${f.name}`,
-        reason: `تطبیق با پوشه‌ی موجود «${matched.folder}»`,
+        target: `${targetDir}/${f.name}`,
+        reason: season !== null
+          ? `تطبیق با پوشه‌ی «${matched.folder}» (فصل ${season})`
+          : `تطبیق با پوشه‌ی موجود «${matched.folder}»`,
       });
-      lines.push(`[MOVE] "${f.name}"  ->  "${matched.folder}/${f.name}"`);
+      lines.push(`[MOVE] "${f.name}"  ->  "${targetDir}/${f.name}"`);
     } else {
       const folderGuess = cleanEnglishBaseName(f.name).replace(/_/g, ' ').trim();
+      const targetDir = season !== null ? `${folderGuess}/Season ${season}` : folderGuess;
       items.push({
         kind: moduleId === 'move' ? 'skip' : 'move',
         source: f.name,
-        target: moduleId === 'move' ? undefined : `${folderGuess}/${f.name}`,
+        target: moduleId === 'move' ? undefined : `${targetDir}/${f.name}`,
         reason: moduleId === 'move' ? 'پوشه‌ی منطبق پیدا نشد' : `ساخت پوشه‌ی جدید «${folderGuess}»`,
       });
       lines.push(
         moduleId === 'move'
           ? `[SKIP] "${f.name}" — پوشه‌ی منطبق در ریشه پیدا نشد`
-          : `[NEW] "${f.name}"  ->  "${folderGuess}/${f.name}"`
+          : `[NEW] "${f.name}"  ->  "${targetDir}/${f.name}"`
       );
     }
   }
@@ -650,53 +984,211 @@ export function runLocalMovePreview(
   };
 }
 
-export function runLocalRenamePreview(files: readonly LocalFileRef[], mode: 'preview' | 'go' | 'undo'): LocalRunResult {
+export function runLocalRenamePreview(
+  files: readonly LocalFileRef[],
+  mode: 'preview' | 'go' | 'undo',
+  options: { sub?: string; name?: string; pad?: number; lang?: 'fa' | 'en' } = {}
+): LocalRunResult {
+  const isEn = options.lang === 'en';
+  const pad = Math.max(0, options.pad ?? 0);
   const items: LocalActionItem[] = [];
-  const videos = files.filter((f) => VIDEO_EXTS.has(getExt(f.name)));
-  const lines: string[] = [`>>> بررسی استانداردسازی ${videos.length} فایل ویدیویی...`];
+  const mediaFiles = files.filter((f) => {
+    const ext = getExt(f.name);
+    return UN_VIDEO_EXTS.has(ext) || BOOK_EXTS.has(ext);
+  });
+  const lines: string[] = [
+    isEn
+      ? `>>> Checking ${mediaFiles.length} episode/chapter files (exact digits, strict safety)...`
+      : `>>> بررسی استانداردسازی ${mediaFiles.length} فایل قسمت/چپتر (حفظ دقیق رقم‌ها و ایمنی کامل)...`,
+  ];
   let skippedStd = 0;
   let skippedAmbig = 0;
 
-  for (const f of videos) {
-    if (STANDARD_EP_RE.test(getStem(f.name))) {
-      skippedStd += 1;
-      continue;
+  // Group strictly per subfolder so two folders never mix!
+  const byDir = new Map<string, LocalFileRef[]>();
+  for (const f of mediaFiles) {
+    const dir = f.relPath.includes('/') ? f.relPath.slice(0, f.relPath.lastIndexOf('/')) : '';
+    const list = byDir.get(dir) ?? [];
+    list.push(f);
+    byDir.set(dir, list);
+  }
+
+  for (const [dir, dirFiles] of [...byDir.entries()].sort((a, b) => a[0].localeCompare(b[0], 'fa'))) {
+    const eps = dirFiles.map((f) =>
+      BOOK_EXTS.has(getExt(f.name))
+        ? parseUnifyBook(f, { defaultName: options.name, isEn })
+        : parseUnifyEpisode(f, {
+            defaultSub: options.sub,
+            defaultName: options.name,
+            isEn,
+          })
+    );
+
+    // Canonical English spelling per (seriesKey) within this subfolder:
+    // already-standard filenames win, then most frequent spelling, then more underscores/uppercase.
+    const countsByKey = new Map<string, Map<string, { count: number; isStd: boolean }>>();
+    for (const e of eps) {
+      if (!e.title) continue;
+      const m = countsByKey.get(e.seriesKey) ?? new Map<string, { count: number; isStd: boolean }>();
+      const cur = m.get(e.title) ?? { count: 0, isStd: false };
+      cur.count += 1;
+      if (STANDARD_EP_RE.test(getStem(e.file.name))) cur.isStd = true;
+      m.set(e.title, cur);
+      countsByKey.set(e.seriesKey, m);
     }
 
-    const { ep, ambiguous } = extractEpisodeNumber(f.name);
-    if (ambiguous || ep === null) {
-      skippedAmbig += 1;
-      items.push({
-        kind: 'skip',
-        source: f.relPath,
-        reason: ambiguous ? 'چندقسمتی مبهم (رد شد)' : 'شماره قسمت نامشخص (رد شد)',
-      });
-      lines.push(`[SKIP] "${f.relPath}" — ${ambiguous ? 'چندقسمتی مبهم' : 'شماره قسمت نامشخص'}`);
-      continue;
+    const canonical = new Map<string, string>();
+    for (const [k, variantMap] of countsByKey.entries()) {
+      const best = [...variantMap.entries()].sort((a, b) => {
+        if (a[1].isStd !== b[1].isStd) return a[1].isStd ? -1 : 1;
+        if (b[1].count !== a[1].count) return b[1].count - a[1].count;
+        const uDiff = (b[0].match(/_/g)?.length ?? 0) - (a[0].match(/_/g)?.length ?? 0);
+        if (uDiff !== 0) return uDiff;
+        const capA = (a[0].match(/[A-Z]/g)?.length ?? 0);
+        const capB = (b[0].match(/[A-Z]/g)?.length ?? 0);
+        return capB - capA;
+      })[0][0];
+      canonical.set(k, best);
     }
 
-    const ext = getExt(f.name) || '.mkv';
-    const baseName = cleanEnglishBaseName(f.name);
-    const quality = detectQualityTag(f.name);
-    const subType = detectSubTag(f.name);
-    const epTag = `Ep${String(ep).padStart(2, '0')}`;
-    const newName = `@AniPlus_${baseName}_${quality}_${subType}_${epTag}${ext}`;
+    // Unmarked trailing-number books only count when their series is already known in this subfolder
+    const bookCounts = new Map<string, number>();
+    const markedBooks = new Set<string>();
+    const totalsByKey = new Map<string, number>();
+    for (const e of eps) {
+      if (e.title) totalsByKey.set(e.seriesKey, (totalsByKey.get(e.seriesKey) ?? 0) + 1);
+      if (e.book) {
+        bookCounts.set(e.seriesKey, (bookCounts.get(e.seriesKey) ?? 0) + 1);
+        if (e.marked) markedBooks.add(e.seriesKey);
+      }
+    }
+    for (const e of eps) {
+      if (
+        e.book &&
+        !e.marked &&
+        !e.usedDefaultName &&
+        e.title &&
+        !/^\d+$/.test(e.title) &&
+        !markedBooks.has(e.seriesKey) &&
+        (bookCounts.get(e.seriesKey) ?? 0) < 3
+      ) {
+        e.problems.push(
+          isEn ? 'Uncertain if this archive is a chapter' : 'معلوم نیست این فایل چپتر باشد'
+        );
+      }
+    }
 
-    if (newName !== f.name) {
-      const dir = f.relPath.includes('/') ? f.relPath.slice(0, f.relPath.lastIndexOf('/')) : '';
-      const target = dir ? `${dir}/${newName}` : newName;
-      items.push({
-        kind: 'rename',
-        source: f.relPath,
-        target,
-        reason: 'استانداردسازی نام قسمت',
-      });
-      lines.push(`[RENAME] "${f.name}"  ->  "${newName}"`);
+    // Typo guard (e.g. "Tha" vs "The"): warn and skip instead of merging silently
+    for (const e of eps) {
+      if (!e.title) continue;
+      const eCore = e.seriesKey.replace(/^ch:/, '').replace(/::S\d+$/, '');
+      const eCount = totalsByKey.get(e.seriesKey) ?? 0;
+      const eDigits = (eCore.match(/\d+/g) ?? []).join(',');
+      for (const [otherKey, otherCount] of totalsByKey.entries()) {
+        if (otherKey === e.seriesKey || otherCount < 3 * eCount || eCore.length < 10) continue;
+        const oCore = otherKey.replace(/^ch:/, '').replace(/::S\d+$/, '');
+        const oDigits = (oCore.match(/\d+/g) ?? []).join(',');
+        if (eDigits === oDigits && similarityRatio(eCore, oCore) >= 0.92) {
+          const targetName = canonical.get(otherKey) ?? otherKey;
+          e.problems.push(
+            isEn
+              ? `Name similar to "${targetName}"; possible typo (use --alias)`
+              : `نام شبیه «${targetName}» است؛ شاید غلط تایپی باشد (--alias)`
+          );
+          break;
+        }
+      }
+    }
+
+    // Build target names preserving exact episode/chapter digits (only add zeros when pad > 0)
+    for (const e of eps) {
+      if (e.problems.length > 0) continue;
+      let numStr = e.number;
+      if (pad > 0) {
+        const whole = numStr.match(/^\d+/)?.[0] ?? '';
+        if (whole.length < pad) {
+          numStr = whole.padStart(pad, '0') + numStr.slice(whole.length);
+        }
+      }
+      const ext = getExt(e.file.name) || (e.book ? '.zip' : '.mkv');
+      if (e.book) {
+        e.newName = `@AniPlus_${canonical.get(e.seriesKey) ?? e.title}_Ch${numStr}${ext}`;
+        continue;
+      }
+      const seasonPart = e.season !== 1 ? `_S${e.season}` : '';
+      e.newName = `@AniPlus_${canonical.get(e.seriesKey) ?? e.title}${seasonPart}_${e.quality}_${e.sub}_Ep${numStr}${ext}`;
+    }
+
+    // Reject duplicate episodes/chapters (e.g. 5 and 05) and existing staying targets
+    const identOf = (e: ParsedRenameEpisode) =>
+      `${e.seriesKey}|${e.quality}|${e.sub}|${e.value}|${getExt(e.file.name)}`;
+    const identCounts = new Map<string, number>();
+    for (const e of eps) {
+      if (!e.newName) continue;
+      const id = identOf(e);
+      identCounts.set(id, (identCounts.get(id) ?? 0) + 1);
+    }
+    for (const e of eps) {
+      if (e.newName && (identCounts.get(identOf(e)) ?? 0) > 1) {
+        e.problems.push(
+          isEn
+            ? `Collision: duplicate episode/chapter ${e.number}`
+            : `قسمت ${e.number} تکراری است`
+        );
+        e.newName = '';
+      }
+    }
+
+    let blocked = true;
+    while (blocked) {
+      blocked = false;
+      const moving = new Set(
+        eps.filter((e) => e.newName && e.newName !== e.file.name).map((e) => e.file.name)
+      );
+      const staying = new Set(
+        dirFiles.filter((f) => !moving.has(f.name)).map((f) => f.name.toLowerCase())
+      );
+      for (const e of eps) {
+        if (moving.has(e.file.name) && staying.has(e.newName.toLowerCase())) {
+          e.problems.push(
+            isEn ? 'Target file already exists' : 'فایلی با نام مقصد از قبل وجود دارد'
+          );
+          e.newName = '';
+          blocked = true;
+        }
+      }
+    }
+
+    for (const e of eps) {
+      if (e.problems.length > 0) {
+        skippedAmbig += 1;
+        items.push({
+          kind: 'skip',
+          source: e.file.relPath,
+          reason: e.problems.join('؛ '),
+        });
+        lines.push(`[SKIP] "${e.file.relPath}" — ${e.problems.join('؛ ')}`);
+      } else if (e.newName === e.file.name) {
+        skippedStd += 1;
+      } else if (e.newName) {
+        const target = dir ? `${dir}/${e.newName}` : e.newName;
+        items.push({
+          kind: 'rename',
+          source: e.file.relPath,
+          target,
+          reason: isEn ? 'Standardize episode name' : 'استانداردسازی نام قسمت',
+        });
+        lines.push(`[RENAME] "${e.file.name}"  ->  "${e.newName}"`);
+      }
     }
   }
 
   if (items.length === 0) {
-    lines.push('همه‌ی ویدیوها استاندارد هستند یا نیازی به تغییر نام ندارند.');
+    lines.push(
+      isEn
+        ? 'All episodes/chapters are already standard or need no changes.'
+        : 'همه‌ی قسمت‌ها و چپترها استاندارد هستند یا نیازی به تغییر نام ندارند.'
+    );
   }
 
   return {
@@ -705,9 +1197,9 @@ export function runLocalRenamePreview(files: readonly LocalFileRef[], mode: 'pre
     lines,
     items,
     summary: [
-      { label: 'آماده تغییر نام', value: String(items.filter((i) => i.kind === 'rename').length) },
-      { label: 'از قبل استاندارد', value: String(skippedStd) },
-      { label: 'مبهم / ردشده', value: String(skippedAmbig) },
+      { label: isEn ? 'Ready to rename' : 'آماده تغییر نام', value: String(items.filter((i) => i.kind === 'rename').length) },
+      { label: isEn ? 'Already standard' : 'از قبل استاندارد', value: String(skippedStd) },
+      { label: isEn ? 'Skipped / uncertain' : 'مبهم / ردشده', value: String(skippedAmbig) },
     ],
   };
 }
@@ -886,6 +1378,9 @@ export async function runLocalModule(
     clean?: boolean;
     deleteDups?: boolean;
     includeRename?: boolean;
+    sub?: string;
+    name?: string;
+    pad?: number;
     lang?: 'fa' | 'en';
   } = {}
 ): Promise<LocalRunResult> {
@@ -937,7 +1432,13 @@ export async function runLocalModule(
     case 'episodes':
       return runLocalEpisodes(files);
     case 'rename_episodes':
-      return runLocalRenamePreview(files, mode);
+    case 'unify':
+      return runLocalRenamePreview(files, mode, {
+        sub: options.sub,
+        name: options.name,
+        pad: options.pad,
+        lang: options.lang,
+      });
     default:
       return {
         moduleId,
@@ -1122,6 +1623,20 @@ export async function applyLocalFileActions(
 
       const dst = await getParentAndName(item.target, true);
       if (!dst.parent.getFileHandle || !src.parent.removeEntry) continue;
+
+      // Safety rule: never overwrite an existing destination file
+      let targetExists = false;
+      try {
+        await dst.parent.getFileHandle(dst.filename, { create: false });
+        targetExists = true;
+      } catch {
+        targetExists = false;
+      }
+      if (targetExists) {
+        failed += 1;
+        logs.push(`[SKIP] ${item.source} -> ${item.target} (فایل مقصد از قبل وجود دارد)`);
+        continue;
+      }
 
       const srcFileHandle = await src.parent.getFileHandle(src.filename, { create: false });
       const fileData = await srcFileHandle.getFile();

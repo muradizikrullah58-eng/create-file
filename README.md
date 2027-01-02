@@ -55,6 +55,26 @@
 ### اجرای نسخه دسکتاپ (پیشنهادی)
 فایل **`anime_all-GUI.exe`** (یا نصب‌کننده‌ی **`anime_all-Setup-win64.exe`**) را اجرا کنید. برنامه مستقیم با رابط گرافیکی و بدون باز شدن ترمینال اجرا می‌شود.
 
+### اجرای نسخه دسکتاپ شیشه‌ای PySide6 (جدید — بدون tkinter)
+نصب ساده روی ویندوز ۱۰:
+```bash
+pip install PySide6
+# اختیاری برای تلگرام و کاور:
+pip install telethon Pillow PySocks
+```
+اجرا:
+```bash
+python desktop_app_qt.py
+# یا بدون پنجره‌ی ترمینال:
+pythonw desktop_app_qt.py
+```
+همچنین می‌توانید فایل `scripts\build_windows_qt.bat` را برای نصب، اجرا یا ساخت `.exe` ویندوز باز کنید.
+
+تنظیمات رنگ، شفافیت، گردی گوشه‌ها و سایه به‌صورت خودکار در فایل زیر ذخیره می‌شوند:
+```text
+%USERPROFILE%\anime_all_settings\appearance.json
+```
+
 ### اجرای وب‌اپ و تست‌ها
 ```bash
 npm install --legacy-peer-deps
@@ -62,6 +82,7 @@ npm run dev
 npm run build
 npm run lint
 npx tsx --test src/utils/channels.test.ts src/utils/autopilot.test.ts src/utils/modules.test.ts
+python3 -m unittest qt_gui/test_qt_logic.py -v
 ```
 
 ---

@@ -56,26 +56,30 @@ export async function saveDesktopChannels(channels: readonly ChannelItem[]): Pro
   }
 }
 
-export async function fetchDesktopAutopilot(): Promise<{
+export interface DesktopAutopilotConfig {
   new_in?: string;
+  auto?: boolean;
+  fixnames?: boolean;
   dupes?: boolean;
+  covers?: boolean;
+  episodes?: boolean;
   fetch?: boolean;
-} | null> {
+  clean?: boolean;
+  include_rename?: boolean;
+}
+
+export async function fetchDesktopAutopilot(): Promise<DesktopAutopilotConfig | null> {
   try {
     const res = await fetch('/api/autopilot', { cache: 'no-store' });
     if (!res.ok) return null;
     const data = await res.json();
-    return data && typeof data === 'object' ? data : null;
+    return data && typeof data === 'object' ? (data as DesktopAutopilotConfig) : null;
   } catch {
     return null;
   }
 }
 
-export async function saveDesktopAutopilot(cfg: {
-  new_in: string;
-  dupes: boolean;
-  fetch: boolean;
-}): Promise<boolean> {
+export async function saveDesktopAutopilot(cfg: Required<DesktopAutopilotConfig>): Promise<boolean> {
   try {
     const res = await fetch('/api/autopilot', {
       method: 'POST',

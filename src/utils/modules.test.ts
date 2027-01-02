@@ -37,10 +37,15 @@ describe('ALL_MODULES registry and command builders', () => {
   it('builds rename_episodes undo, console go, and preview launchers cleanly', () => {
     const mod = ALL_MODULES.find((m) => m.id === 'rename_episodes')!;
     assert.deepEqual(buildModuleArgs(mod, 'D:\\Anime', {}, { undo: true }), ['D:\\Anime', '--undo']);
-    assert.deepEqual(buildModuleArgs(mod, 'D:\\Anime', {}, { go: true }), ['D:\\Anime', '--console']);
+    assert.deepEqual(buildModuleArgs(mod, 'D:\\Anime', {}, { go: true }), ['D:\\Anime', '--console', '--yes']);
+    assert.deepEqual(
+      buildModuleArgs(mod, 'D:\\Anime', { sub: 'هاردساب', name: 'Frieren', pad: '2' }, { go: false }),
+      ['D:\\Anime', '--preview', '--sub', 'هاردساب', '--name', 'Frieren', '--pad', '2']
+    );
     const bat = buildModuleBat(mod, 'D:\\انیمه\\New folder (2)', {}, { go: false });
     assert.ok(bat.includes('chcp 65001 >nul'));
     assert.ok(bat.includes('PREVIEW (no changes)'));
+    assert.ok(bat.includes('--preview'));
     assert.ok(bat.includes('rename_episodes.exe'));
     assert.ok(bat.includes('rename_episodes.py'));
     assert.ok(bat.includes('rename_episodes_45d13645.py'));

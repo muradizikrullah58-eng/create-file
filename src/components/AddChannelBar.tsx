@@ -52,7 +52,7 @@ export function AddChannelBar({ existingIds, lang = 'fa', onAdd }: AddChannelBar
 
   return (
     <form onSubmit={handleSubmit} className="space-y-2" noValidate>
-      <label htmlFor="channel-input" className="block text-sm font-medium text-slate-700">
+      <label htmlFor="channel-input" className="block text-sm font-medium text-slate-800">
         {isEn ? 'Add new channel' : 'افزودن کانال جدید'}
       </label>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -71,16 +71,16 @@ export function AddChannelBar({ existingIds, lang = 'fa', onAdd }: AddChannelBar
             placeholder="@Name | t.me/Name | -1001234567890"
             aria-invalid={error ? 'true' : undefined}
             aria-describedby={error ? 'channel-input-error' : 'channel-input-hint'}
-            className={`w-full rounded-lg border bg-white px-3.5 py-2.5 text-left font-mono text-sm text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+            className={`glass-input w-full rounded-xl px-3.5 py-2.5 text-left font-mono text-sm text-slate-900 placeholder:font-sans placeholder:text-slate-400 ${
               error
-                ? 'border-red-400 focus:border-red-500 focus:ring-red-200'
-                : 'border-slate-300 focus:border-blue-600 focus:ring-blue-100'
+                ? '!border-red-400/80 focus:!border-red-500 focus:!shadow-[0_0_0_3px_rgba(239,68,68,0.18)]'
+                : ''
             }`}
           />
         </div>
         <button
           type="submit"
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+          className="glass-btn-primary inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-5 py-2.5 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
         >
           <Plus className="h-4 w-4" />
           {isEn ? 'Add' : 'افزودن'}
@@ -99,7 +99,7 @@ export function AddChannelBar({ existingIds, lang = 'fa', onAdd }: AddChannelBar
       ) : (
         <div
           id="channel-input-hint"
-          className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"
+          className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"
         >
           <span>
             {isEn ? (

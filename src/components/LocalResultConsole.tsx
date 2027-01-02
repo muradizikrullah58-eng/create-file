@@ -45,9 +45,9 @@ export function LocalResultConsole({
           {result.summary.map((item) => (
             <div
               key={item.label}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5"
+              className="glass-panel rounded-xl px-3.5 py-2.5"
             >
-              <div className="text-xs text-slate-500">{item.label}</div>
+              <div className="text-xs text-slate-600">{item.label}</div>
               <div className="mt-1 font-sans text-base font-semibold leading-snug tabular-nums text-slate-900">
                 {item.value}
               </div>
@@ -57,11 +57,11 @@ export function LocalResultConsole({
       )}
 
       {/* Live Output Console */}
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-slate-950 text-slate-100">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-2.5 text-xs">
+      <section className="glass-console overflow-hidden rounded-2xl text-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 text-xs">
           <span className="font-medium">
             {copy.outputTitle} —{' '}
-            <span dir="ltr" className="inline-block font-mono text-slate-300">
+            <span dir="ltr" className="inline-block font-mono text-sky-300">
               {result.moduleId}
             </span>{' '}
             <span className="text-slate-400">({modeLabel})</span>
@@ -71,13 +71,13 @@ export function LocalResultConsole({
               <button
                 type="button"
                 onClick={() => onDownloadCsv(result.csvExport!.filename, result.csvExport!.content)}
-                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-slate-100 hover:bg-white/20"
               >
                 <Download className="h-3 w-3" />
                 {copy.downloadCsv}
               </button>
             )}
-            <span className={running ? 'text-amber-400' : 'text-emerald-400'}>
+            <span className={running ? 'text-amber-300' : 'text-emerald-300'}>
               {running ? copy.running : copy.done}
             </span>
           </div>
@@ -92,32 +92,32 @@ export function LocalResultConsole({
 
       {/* Structured Action Table (Before -> After) */}
       {result.items.length > 0 && (
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 text-xs">
-            <span className="font-semibold text-slate-800">{copy.detailsTitle}</span>
-            <span className="tabular-nums text-slate-500">
+        <section className="glass-panel overflow-hidden rounded-2xl">
+          <div className="flex items-center justify-between border-b border-white/60 bg-white/35 px-4 py-2.5 text-xs">
+            <span className="font-semibold text-slate-900">{copy.detailsTitle}</span>
+            <span className="tabular-nums text-slate-600">
               {formatNum(result.items.length, lang)} {copy.itemsWord}
             </span>
           </div>
           <div className="max-h-72 overflow-auto">
             <table className={`w-full text-xs ${isEn ? 'text-left' : 'text-right'}`}>
-              <thead className="sticky top-0 bg-slate-50 text-slate-500">
+              <thead className="sticky top-0 border-b border-white/60 bg-white/72 backdrop-blur-md text-slate-700">
                 <tr>
                   <th className="px-4 py-2 font-medium">{copy.colSource}</th>
                   <th className="px-4 py-2 font-medium">{copy.colTarget}</th>
                   <th className="px-4 py-2 font-medium">{copy.colReason}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-white/50">
                 {result.items.slice(0, 150).map((it, idx) => (
-                  <tr key={`${it.kind}-${it.source}-${idx}`} className="hover:bg-slate-50/70">
+                  <tr key={`${it.kind}-${it.source}-${idx}`} className="hover:bg-white/50">
                     <td className="max-w-[260px] truncate px-4 py-2 font-mono text-slate-800" dir="ltr">
                       {it.source}
                     </td>
                     <td className="max-w-[260px] truncate px-4 py-2 font-mono text-blue-800" dir="ltr">
                       {it.target ?? '—'}
                     </td>
-                    <td className="px-4 py-2 text-slate-600">{it.reason}</td>
+                    <td className="px-4 py-2 text-slate-700">{it.reason}</td>
                   </tr>
                 ))}
               </tbody>

@@ -46,26 +46,26 @@ export function ConfirmDialog({
       onClick={(e) => {
         if (e.target === ref.current) onCancel();
       }}
-      className="m-auto w-[min(92vw,440px)] rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-lg"
+      className="glass-panel-strong m-auto w-[min(92vw,440px)] rounded-2xl p-0 text-slate-900"
     >
-      <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+      <div className="flex items-start justify-between gap-4 border-b border-white/65 px-5 py-4">
         <h2 className="text-base font-semibold text-slate-900">{title}</h2>
         <button
           type="button"
           onClick={onCancel}
           aria-label={closeLabel}
-          className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+          className="rounded-lg p-1 text-slate-500 transition-colors hover:bg-white/65 hover:text-slate-800"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
-      <div className="px-5 py-4 text-sm leading-7 text-slate-600">{description}</div>
-      <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3">
+      <div className="px-5 py-4 text-sm leading-7 text-slate-700">{description}</div>
+      <div className="flex items-center justify-end gap-2 border-t border-white/65 bg-white/38 px-5 py-3">
         <button
           type="button"
           autoFocus
           onClick={onCancel}
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400"
+          className="glass-btn rounded-xl px-4 py-2 text-sm font-medium text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400"
         >
           {cancelLabel}
         </button>
@@ -74,8 +74,8 @@ export function ConfirmDialog({
           onClick={onConfirm}
           className={
             variant === 'danger'
-              ? 'rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600'
-              : 'rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700'
+              ? 'glass-btn-danger rounded-xl px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600'
+              : 'glass-btn-primary rounded-xl px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700'
           }
         >
           {confirmLabel}

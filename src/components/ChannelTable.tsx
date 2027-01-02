@@ -110,12 +110,12 @@ export function ChannelTable({
     <div className="space-y-4">
       {/* Counter & speed advisory */}
       <div
-        className={`flex flex-col gap-2 rounded-lg border px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${
+        className={`flex flex-col gap-2 rounded-2xl border px-4 py-3 backdrop-blur-lg shadow-[0_6px_22px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.75)] sm:flex-row sm:items-center sm:justify-between ${
           rawNotice.level === 'high'
-            ? 'border-amber-200 bg-amber-50/80 text-amber-900'
+            ? 'border-amber-300/65 bg-amber-100/55 text-amber-950'
             : rawNotice.level === 'optimal'
-              ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
-              : 'border-slate-200 bg-slate-50 text-slate-700'
+              ? 'border-emerald-300/65 bg-emerald-100/55 text-emerald-950'
+              : 'border-white/75 bg-white/50 text-slate-800'
         }`}
       >
         <div className="flex items-start gap-2 text-xs leading-6 sm:items-center sm:text-sm">
@@ -124,7 +124,7 @@ export function ChannelTable({
           ) : rawNotice.level === 'optimal' ? (
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 sm:mt-0" />
           ) : (
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-500 sm:mt-0" />
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 sm:mt-0" />
           )}
           <span>{speedTitle}</span>
         </div>
@@ -143,21 +143,21 @@ export function ChannelTable({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative flex-1 sm:max-w-xs">
-            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={isEn ? 'Search channel names...' : 'جستجو در نام کانال‌ها...'}
               aria-label={isEn ? 'Search channel names' : 'جستجو در نام کانال‌ها'}
-              className="w-full rounded-lg border border-slate-300 bg-white py-2 ps-9 pe-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              className="glass-input w-full rounded-xl py-2 ps-9 pe-3 text-sm text-slate-900 placeholder:text-slate-400"
             />
           </div>
 
           <div
             role="group"
             aria-label={isEn ? 'Status filter' : 'فیلتر وضعیت'}
-            className="inline-flex w-full rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium sm:w-auto"
+            className="glass-segmented inline-flex w-full rounded-xl p-1 text-xs font-medium sm:w-auto"
           >
             {(
               [
@@ -170,10 +170,10 @@ export function ChannelTable({
                 key={key}
                 type="button"
                 onClick={() => setStatusFilter(key)}
-                className={`flex-1 rounded-md px-3 py-1.5 transition-colors whitespace-nowrap sm:flex-initial ${
+                className={`flex-1 rounded-lg px-3 py-1.5 transition-all whitespace-nowrap sm:flex-initial ${
                   statusFilter === key
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white/88 text-slate-900 shadow-[0_2px_8px_rgba(15,23,42,0.08)]'
+                    : 'text-slate-600 hover:bg-white/40 hover:text-slate-900'
                 }`}
               >
                 {label}
@@ -185,19 +185,19 @@ export function ChannelTable({
         <button
           type="button"
           onClick={onRequestReset}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          className="glass-btn inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-medium text-slate-800"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
+          <RotateCcw className="h-3.5 w-3.5 text-slate-600" />
           {isEn ? 'Restore Defaults' : 'بازگردانی پیش‌فرض‌ها'}
         </button>
       </div>
 
       {/* Data table */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="glass-panel overflow-hidden rounded-2xl">
         <div className="overflow-x-auto">
           <table className={`w-full min-w-[600px] text-sm ${isEn ? 'text-left' : 'text-right'}`}>
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+              <tr className="border-b border-white/65 bg-white/42 text-xs font-medium text-slate-700">
                 <th className={`w-28 px-4 py-3 ${isEn ? 'text-left' : 'text-right'}`}>
                   {isEn ? 'Priority' : 'ترتیب جستجو'}
                 </th>
@@ -215,7 +215,7 @@ export function ChannelTable({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-white/50">
               {visibleRows.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-12 text-center">
@@ -242,14 +242,14 @@ export function ChannelTable({
                         <button
                           type="button"
                           onClick={onOpenBulkAdd}
-                          className="rounded-lg bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800"
+                          className="glass-btn-primary rounded-xl px-4 py-2 text-xs font-medium text-white"
                         >
                           {isEn ? 'Bulk Add' : 'افزودن گروهی'}
                         </button>
                         <button
                           type="button"
                           onClick={onRequestReset}
-                          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="glass-btn rounded-xl px-4 py-2 text-xs font-medium text-slate-800"
                         >
                           {isEn ? 'Restore Defaults' : 'بازگردانی پیش‌فرض‌ها'}
                         </button>
@@ -273,10 +273,10 @@ export function ChannelTable({
                       onDragEnd={handleDragEnd}
                       className={`h-11 transition-colors ${
                         isDragging
-                          ? 'bg-blue-50/70 opacity-60'
+                          ? 'bg-blue-100/55 opacity-60'
                           : isDropTarget
-                            ? 'border-t-2 border-t-blue-600 bg-blue-50/30'
-                            : 'hover:bg-slate-50/80'
+                            ? 'border-t-2 border-t-blue-600 bg-blue-100/35'
+                            : 'hover:bg-white/55'
                       } ${!item.enabled ? 'text-slate-400' : 'text-slate-900'}`}
                     >
                       <td className="px-4 py-2">
@@ -378,7 +378,7 @@ export function ChannelTable({
                           type="button"
                           onClick={() => onRequestDelete(item)}
                           aria-label={isEn ? `Remove ${item.id}` : `حذف ${item.id}`}
-                          className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+                          className="inline-flex items-center justify-center rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-100/70 hover:text-rose-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -391,7 +391,7 @@ export function ChannelTable({
           </table>
         </div>
         {isFiltering && channels.length > 0 && (
-          <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-2 text-xs text-slate-500">
+          <div className="border-t border-white/55 bg-white/35 px-4 py-2 text-xs text-slate-600">
             {isEn
               ? 'Reset search and filter to "All" to reorder rows by dragging.'
               : 'برای جابه‌جایی ترتیب با کشیدن ردیف‌ها، عبارت جستجو و فیلتر وضعیت را روی «همه» بگذارید.'}

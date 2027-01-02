@@ -232,13 +232,13 @@ export function ModulesPanel({
   return (
     <div className="space-y-5">
       {/* Shared Target Folder Bar */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+      <section className="glass-panel rounded-2xl p-4 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={onPickFolder}
-              className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-100"
+              className="glass-btn inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium text-slate-800"
             >
               <FolderOpen className="h-4 w-4 text-blue-700" />
               {copy.pickFolder}
@@ -254,7 +254,7 @@ export function ModulesPanel({
                   <strong dir="ltr" className="inline-block font-mono text-slate-900">
                     {pickedFolderName}
                   </strong>{' '}
-                  <span className="tabular-nums text-slate-500">
+                  <span className="tabular-nums text-slate-600">
                     ({formatNum(pickedFileCount, lang)} {copy.filesWord}
                     {hasWriteAccess ? ` • ${copy.writeAccessOn}` : ''})
                   </span>
@@ -276,7 +276,7 @@ export function ModulesPanel({
               value={folderPath}
               onChange={(e) => onChangeFolderPath(e.target.value)}
               placeholder="D:\Anime"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-left font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100 sm:w-72"
+              className="glass-input w-full rounded-xl px-3 py-2 text-left font-mono text-xs text-slate-900 placeholder:text-slate-400 sm:w-72"
             />
           )}
         </div>
@@ -290,10 +290,10 @@ export function ModulesPanel({
               key={cat.id}
               type="button"
               onClick={() => setCategory(cat.id)}
-              className={`whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-medium transition-all ${
                 category === cat.id
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  ? 'bg-slate-900/90 text-white shadow-[0_6px_18px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-md'
+                  : 'glass-btn text-slate-700'
               }`}
             >
               {isEn ? CATEGORY_LABELS_EN[cat.id] ?? cat.label : cat.label}
@@ -305,7 +305,7 @@ export function ModulesPanel({
           <div
             role="group"
             aria-label={isEn ? 'Module status filter' : 'فیلتر وضعیت ماژول‌ها'}
-            className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium"
+            className="glass-segmented inline-flex rounded-xl p-1 text-xs font-medium"
           >
             {(
               [
@@ -318,43 +318,43 @@ export function ModulesPanel({
                 key={key}
                 type="button"
                 onClick={() => setStatusFilter(key)}
-                className={`rounded-md px-2.5 py-1 transition-colors whitespace-nowrap ${
+                className={`rounded-lg px-2.5 py-1 transition-all whitespace-nowrap ${
                   statusFilter === key
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white/88 text-slate-900 shadow-[0_2px_8px_rgba(15,23,42,0.08)]'
+                    : 'text-slate-600 hover:bg-white/40 hover:text-slate-900'
                 }`}
               >
                 {label}
               </button>
             ))}
           </div>
-          <span className="text-xs text-slate-500 tabular-nums">
-            {copy.enabledCount}: <strong className="text-slate-800">{formatNum(activeCount, lang)}</strong> / {formatNum(ALL_MODULES.length, lang)}
+          <span className="text-xs text-slate-600 tabular-nums">
+            {copy.enabledCount}: <strong className="text-slate-900">{formatNum(activeCount, lang)}</strong> / {formatNum(ALL_MODULES.length, lang)}
           </span>
         </div>
       </div>
 
       {/* Two-pane Module GUI */}
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
         {/* Module list with Enable/Disable switches */}
-        <aside className="rounded-xl border border-slate-200 bg-white p-2 lg:col-span-4">
-          <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-slate-100 px-2.5 pb-2 pt-1 text-xs text-slate-500">
-            <span className="font-medium text-slate-700">
+        <aside className="glass-panel rounded-2xl p-2.5 lg:col-span-4">
+          <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-white/60 px-2.5 pb-2 pt-1 text-xs text-slate-600">
+            <span className="font-medium text-slate-800">
               {isEn ? 'Modules' : 'فهرست ماژول‌ها'} ({formatNum(visibleModules.length, lang)})
             </span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => onSetAllModulesEnabled(true)}
-                className="rounded px-1.5 py-0.5 text-[11px] text-emerald-700 hover:bg-emerald-50"
+                className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100/60"
               >
                 {copy.enableAll}
               </button>
-              <span className="text-slate-300">|</span>
+              <span className="text-slate-400">|</span>
               <button
                 type="button"
                 onClick={() => onSetAllModulesEnabled(false)}
-                className="rounded px-1.5 py-0.5 text-[11px] text-slate-500 hover:bg-slate-100"
+                className="rounded-md px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-white/55"
               >
                 {copy.disableAll}
               </button>
@@ -396,17 +396,17 @@ export function ModulesPanel({
                         setFormError(null);
                       }
                     }}
-                    className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2.5 transition-colors ${
+                    className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2.5 transition-all ${
                       isActive
-                        ? 'bg-blue-50 text-blue-900 ring-1 ring-inset ring-blue-200'
-                        : 'text-slate-700 hover:bg-slate-50'
+                        ? 'bg-blue-600/12 text-blue-950 ring-1 ring-inset ring-blue-500/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]'
+                        : 'text-slate-800 hover:bg-white/55'
                     } ${!modEnabled ? 'opacity-65' : ''}`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className={`truncate text-sm font-medium ${!modEnabled ? 'line-through text-slate-500' : ''}`}>
                         {modTitle}
                       </div>
-                      <div className="mt-0.5 line-clamp-1 text-xs text-slate-500">
+                      <div className="mt-0.5 line-clamp-1 text-xs text-slate-600">
                         {modDesc}
                       </div>
                     </div>
@@ -425,9 +425,9 @@ export function ModulesPanel({
         {/* Active module panel */}
         <section
           ref={detailRef}
-          className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-8"
+          className="glass-panel space-y-4 rounded-2xl p-5 lg:col-span-8"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/60 pb-4">
             <div className="space-y-1">
               <h2 className="text-base font-semibold text-slate-900">{selectedTitle}</h2>
               <p className="text-sm leading-6 text-slate-600">{selectedDesc}</p>
@@ -443,7 +443,7 @@ export function ModulesPanel({
           </div>
 
           {!selectedEnabled && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+            <div className="glass-subtle flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs text-slate-700">
               <span>
                 {isEn
                   ? 'This module is currently disabled and will not run.'
@@ -452,7 +452,7 @@ export function ModulesPanel({
               <button
                 type="button"
                 onClick={() => onToggleModuleEnabled(selected.id)}
-                className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700"
+                className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white shadow-xs hover:bg-emerald-700"
               >
                 {isEn ? 'Enable module' : 'فعال کردن ماژول'}
               </button>
@@ -463,7 +463,7 @@ export function ModulesPanel({
             <div className="space-y-1.5">
               <label
                 htmlFor={`pos-${selected.id}`}
-                className="block text-xs font-medium text-slate-700"
+                className="block text-xs font-medium text-slate-800"
               >
                 {isEn
                   ? selectedEn?.positionalLabel ?? selected.positionalArg.label
@@ -482,7 +482,7 @@ export function ModulesPanel({
                     ? selectedEn?.positionalPlaceholder ?? selected.positionalArg.placeholder
                     : selected.positionalArg.placeholder
                 }
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                className="glass-input w-full rounded-xl px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
               />
             </div>
           )}
@@ -500,7 +500,7 @@ export function ModulesPanel({
                   <div
                     key={opt.id}
                     onClick={() => setOption(opt.id, !currentValues[opt.id])}
-                    className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-slate-200 px-3.5 py-2.5 hover:bg-slate-50/70"
+                    className="glass-subtle flex cursor-pointer items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 transition-colors hover:bg-white/65"
                   >
                     <span className="text-xs font-medium text-slate-800">{optLabel}</span>
                     <ToggleSwitch
@@ -513,7 +513,7 @@ export function ModulesPanel({
                   <div key={opt.id} className="space-y-1">
                     <label
                       htmlFor={`opt-${selected.id}-${opt.id}`}
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-medium text-slate-800"
                     >
                       {optLabel}
                     </label>
@@ -523,7 +523,7 @@ export function ModulesPanel({
                       value={String(currentValues[opt.id] ?? '')}
                       onChange={(e) => setOption(opt.id, e.target.value)}
                       placeholder={optPlaceholder}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      className="glass-input w-full rounded-xl px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
                     />
                   </div>
                 );
@@ -543,9 +543,9 @@ export function ModulesPanel({
               type="button"
               disabled={busy || !selectedEnabled}
               onClick={() => execute({ go: false })}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-50"
+              className="glass-btn inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium text-slate-800 disabled:opacity-50"
             >
-              <Play className="h-4 w-4" />
+              <Play className="h-4 w-4 text-blue-700" />
               {selected.supportsGo ? copy.runPreview : copy.runModule}
             </button>
 
@@ -554,7 +554,7 @@ export function ModulesPanel({
                 type="button"
                 disabled={busy || !selectedEnabled}
                 onClick={handleGoClick}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-800 disabled:opacity-50"
+                className="glass-btn-primary inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
               >
                 <Play className="h-4 w-4" />
                 {copy.runReal}
@@ -566,7 +566,7 @@ export function ModulesPanel({
                 type="button"
                 disabled={busy || !selectedEnabled}
                 onClick={() => execute({ undo: true })}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+                className="glass-btn inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 disabled:opacity-50"
               >
                 <RotateCcw className="h-4 w-4" />
                 {copy.undoLast}
@@ -577,7 +577,7 @@ export function ModulesPanel({
               <button
                 type="button"
                 onClick={onStopDesktop}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700"
+                className="glass-btn-danger inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium text-white"
               >
                 <Square className="h-3.5 w-3.5" />
                 {copy.stop}
@@ -586,15 +586,15 @@ export function ModulesPanel({
           </div>
 
           {/* Quiet collapsed CLI / optional launcher */}
-          <details className="border-t border-slate-100 pt-3 text-xs text-slate-500">
-            <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700">
+          <details className="border-t border-white/60 pt-3 text-xs text-slate-600">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 font-medium text-slate-600 hover:text-slate-900">
               <Terminal className="h-3.5 w-3.5" />
               {copy.cliOptional}
             </summary>
             <div className="mt-2.5 space-y-2">
               <pre
                 dir="ltr"
-                className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left font-mono text-xs text-slate-800"
+                className="glass-subtle overflow-x-auto rounded-xl px-3 py-2 text-left font-mono text-xs text-slate-800"
               >
                 {previewCmd}
               </pre>
@@ -602,7 +602,7 @@ export function ModulesPanel({
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
+                  className="glass-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs text-slate-700"
                 >
                   {copied ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
                   {copied ? copy.copied : copy.copyCommand}
@@ -616,7 +616,7 @@ export function ModulesPanel({
                     });
                     onDownloadBat(`run_${selected.id}_preview.bat`, bat);
                   }}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
+                  className="glass-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs text-slate-700"
                 >
                   <Download className="h-3 w-3" />
                   {copy.downloadLauncher}
@@ -629,15 +629,15 @@ export function ModulesPanel({
 
       {/* Live Output Log Console */}
       {desktopMode && job && (job.running || job.lines.length > 0) && (
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-slate-950 text-slate-100">
-          <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5 text-xs">
+        <section className="glass-console overflow-hidden rounded-2xl text-slate-100">
+          <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 text-xs">
             <span className="font-medium">
               {copy.liveLogTitle} —{' '}
-              <span dir="ltr" className="inline-block font-mono text-slate-300">
+              <span dir="ltr" className="inline-block font-mono text-sky-300">
                 {job.tool} {job.args.join(' ')}
               </span>
             </span>
-            <span className={job.running ? 'text-amber-400' : job.exitCode === 0 ? 'text-emerald-400' : 'text-red-400'}>
+            <span className={job.running ? 'text-amber-300' : job.exitCode === 0 ? 'text-emerald-300' : 'text-rose-300'}>
               {job.running
                 ? copy.running
                 : job.exitCode === 0

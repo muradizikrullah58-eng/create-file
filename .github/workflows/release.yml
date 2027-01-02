@@ -74,8 +74,8 @@ jobs:
 
           stage = Path("build_stage")
           stage.mkdir(parents=True, exist_ok=True)
-          shutil.copy2("public/assets/aistudio/anime_all_4cd1b0bc.py", stage / "anime_all.py")
-          shutil.copy2("public/assets/aistudio/rename_episodes_45d13645.py", stage / "rename_episodes.py")
+          shutil.copy2("scripts/anime_all.py", stage / "anime_all.py")
+          shutil.copy2("scripts/rename_episodes.py", stage / "rename_episodes.py")
           logo_path = Path("public/assets/aistudio/logo_cb2f2fc5.png")
           if logo_path.is_file():
               from PIL import Image

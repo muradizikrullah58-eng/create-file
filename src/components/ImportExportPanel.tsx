@@ -83,7 +83,7 @@ export function ImportExportPanel({
   return (
     <div className="space-y-6">
       {/* Import/Export Actions */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
+      <section className="glass-panel rounded-2xl p-5">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div className="space-y-1.5">
             <h2 className="text-base font-semibold text-slate-900">
@@ -142,23 +142,23 @@ export function ImportExportPanel({
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              className="glass-btn inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium text-slate-800"
             >
-              <Upload className="h-4 w-4" />
+              <Upload className="h-4 w-4 text-blue-700" />
               {isEn ? 'Import File' : 'ورود از فایل'}
             </button>
             <button
               type="button"
               onClick={() => onExportTxt(txtActiveOnly)}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              className="glass-btn inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium text-slate-800"
             >
-              <FileText className="h-4 w-4" />
+              <FileText className="h-4 w-4 text-slate-600" />
               {isEn ? 'Export channels.txt' : 'خروجی channels.txt'}
             </button>
             <button
               type="button"
               onClick={() => onExportJson(includeDisabledKey)}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-800"
+              className="glass-btn-primary inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium text-white"
             >
               <Download className="h-4 w-4" />
               {isEn ? 'Export JSON' : 'خروجی گرفتن JSON'}
@@ -169,10 +169,10 @@ export function ImportExportPanel({
         {importFeedback && (
           <div
             role="status"
-            className={`mt-4 rounded-lg border px-3.5 py-2.5 text-xs ${
+            className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs backdrop-blur-md ${
               importFeedback.type === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : 'border-red-200 bg-red-50 text-red-800'
+                ? 'border-emerald-300/65 bg-emerald-100/60 text-emerald-950'
+                : 'border-rose-300/65 bg-rose-100/60 text-rose-950'
             }`}
           >
             {importFeedback.message}
@@ -181,7 +181,7 @@ export function ImportExportPanel({
       </section>
 
       {/* Diff preview */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
+      <section className="glass-panel rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-slate-900">
             {isEn ? 'Changes vs. Last Baseline' : 'پیش‌نمایش تغییرات نسبت به آخرین مبنا'}
@@ -223,13 +223,13 @@ export function ImportExportPanel({
 
       {/* Side-by-side safe previews */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-              <FileJson className="h-4 w-4 text-slate-500" />
+        <section className="glass-panel overflow-hidden rounded-2xl">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/65 bg-white/42 px-4 py-2.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+              <FileJson className="h-4 w-4 text-blue-700" />
               {isEn ? 'JSON Preview (channels)' : 'پیش‌نمایش بخش کانال‌ها در JSON'}
             </span>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-700">
               <input
                 type="checkbox"
                 checked={includeDisabledKey}
@@ -251,10 +251,10 @@ export function ImportExportPanel({
           </pre>
         </section>
 
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-              <FileText className="h-4 w-4 text-slate-500" />
+        <section className="glass-panel overflow-hidden rounded-2xl">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/65 bg-white/42 px-4 py-2.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+              <FileText className="h-4 w-4 text-blue-700" />
               {isEn ? (
                 <>Preview <span className="font-mono">channels.txt</span></>
               ) : (
@@ -302,7 +302,7 @@ function DiffColumn({
   }[tone];
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+    <div className="glass-subtle rounded-xl p-3">
       <div className={`text-xs font-semibold tabular-nums ${headingColor}`}>
         {title} ({items.length})
       </div>

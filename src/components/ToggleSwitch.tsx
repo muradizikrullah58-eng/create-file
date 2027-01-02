@@ -35,12 +35,14 @@ export function ToggleSwitch({
       className="inline-flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
     >
       <span
-        className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
-          checked ? 'bg-emerald-600' : 'bg-slate-300'
+        className={`relative inline-flex h-5 w-9 shrink-0 rounded-full ring-1 ring-inset transition-all ${
+          checked
+            ? 'bg-emerald-500/95 ring-emerald-600/30 shadow-[inset_0_1px_2px_rgba(6,78,59,0.2)]'
+            : 'bg-slate-400/35 ring-white/70 shadow-[inset_0_1px_2px_rgba(15,23,42,0.12)]'
         }`}
       >
         <span
-          className={`pointer-events-none absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-xs transition-all ${
+          className={`pointer-events-none absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.22)] transition-all ${
             checked ? 'start-[18px]' : 'start-0.5'
           }`}
         />

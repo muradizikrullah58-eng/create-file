@@ -34,7 +34,7 @@ AUTOPILOT_CFG = APP_DIR / "autopilot.json"
 ALLOWED_ANIME_COMMANDS = {
     "autopilot", "auto", "sort", "move", "newfolders", "fixnames",
     "dupes", "clean", "covers", "icons", "episodes", "fetch",
-    "airing", "missing", "marveldc", "sites",
+    "airing", "missing", "marveldc", "sites", "unify", "rename",
 }
 
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -86,13 +86,15 @@ def app_home_dir() -> Path:
 def find_script(filename: str) -> Path:
     alt_names = [filename]
     if filename == "anime_all.py":
-        alt_names.append("anime_all_4cd1b0bc.py")
+        alt_names.extend(["anime_all__1__222d4e06.py", "anime_all_f531dc81.py", "anime_all_4cd1b0bc.py"])
     elif filename == "rename_episodes.py":
         alt_names.append("rename_episodes_45d13645.py")
 
     roots = [
         resource_root() / "scripts_src",
+        resource_root() / "scripts",
         resource_root(),
+        app_home_dir() / "scripts",
         app_home_dir(),
         resource_root() / "public" / "assets" / "aistudio",
         app_home_dir() / "public" / "assets" / "aistudio",
@@ -366,7 +368,17 @@ class DesktopHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/autopilot":
-            cfg = {"new_in": "", "dupes": True, "fetch": True}
+            cfg = {
+                "new_in": "",
+                "auto": True,
+                "fixnames": True,
+                "dupes": True,
+                "covers": True,
+                "episodes": True,
+                "fetch": True,
+                "clean": False,
+                "include_rename": False,
+            }
             try:
                 if AUTOPILOT_CFG.exists():
                     loaded = json.loads(AUTOPILOT_CFG.read_text(encoding="utf-8"))
@@ -442,8 +454,14 @@ class DesktopHandler(BaseHTTPRequestHandler):
             body = self._read_json()
             cfg = {
                 "new_in": str(body.get("new_in", "")).strip(),
+                "auto": bool(body.get("auto", True)),
+                "fixnames": bool(body.get("fixnames", True)),
                 "dupes": bool(body.get("dupes", True)),
+                "covers": bool(body.get("covers", True)),
+                "episodes": bool(body.get("episodes", True)),
                 "fetch": bool(body.get("fetch", True)),
+                "clean": bool(body.get("clean", False)),
+                "include_rename": bool(body.get("include_rename", False)),
             }
             APP_DIR.mkdir(parents=True, exist_ok=True)
             AUTOPILOT_CFG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")

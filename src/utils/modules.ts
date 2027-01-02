@@ -283,13 +283,17 @@ export const ALL_MODULES: readonly ModuleDefinition[] = [
     id: 'rename_episodes',
     tool: 'rename_episodes',
     command: '',
-    title: 'استانداردسازی نام قسمت‌ها (rename_episodes)',
-    shortDesc: 'نام فایل‌ها را به فرمت \u2066@AniPlus_Name_Quality_SubType_EpXX.mkv\u2069 با \u2066ffprobe\u2069 و امکان \u2066Undo\u2069 تبدیل می‌کند.',
+    title: 'استانداردسازی نام قسمت‌ها و چپترها (rename_episodes / unify)',
+    shortDesc: 'نام فایل‌های انیمه (\u2066@AniPlus_Name_Quality_SubType_EpNumber.mkv\u2069) و چپتر مانهوا (\u2066@AniPlus_Name_Ch05.zip\u2069) را با حفظ دقیق رقم‌ها و امکان \u2066Undo\u2069 یکسان می‌کند.',
     category: 'tools',
     supportsGo: true,
     supportsUndo: true,
     acceptsFolder: true,
-    options: [],
+    options: [
+      { id: 'sub', label: 'زیرنویس پیش‌فرض (برای ویدیوهای بدون برچسب)', type: 'text', flag: '--sub', placeholder: 'هاردساب / سافت‌ساب / دوبله', defaultValue: '' },
+      { id: 'name', label: 'نام اثر (برای فایل‌های بدون نام مثل 181.zip)', type: 'text', flag: '--name', placeholder: 'مثال: Solo Leveling', defaultValue: '' },
+      { id: 'pad', label: 'حداقل تعداد رقم قسمت/چپتر (۰ = بدون تغییر)', type: 'text', flag: '--pad', placeholder: 'مثال: 2', defaultValue: '' },
+    ],
   },
 ];
 
@@ -315,8 +319,18 @@ export function buildModuleArgs(
   if (mod.tool === 'rename_episodes') {
     const folder = folderPath.trim();
     if (folder) args.push(folder);
-    if (options.undo) args.push('--undo');
-    else if (options.go) args.push('--console');
+    if (options.undo) {
+      args.push('--undo');
+      return args;
+    }
+    if (options.go) args.push('--console', '--yes');
+    else args.push('--preview');
+    for (const opt of mod.options) {
+      const rawVal = values[opt.id] ?? opt.defaultValue;
+      if (typeof rawVal === 'string' && rawVal.trim()) {
+        args.push(opt.flag, rawVal.trim());
+      }
+    }
     return args;
   }
 

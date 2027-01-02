@@ -89,10 +89,125 @@ describe('local module runners', () => {
     assert.ok(res.items.some((i) => i.reason.includes('تکراری')));
   });
 
-  it('skips already-standard @AniPlus episodes in rename preview', () => {
+  it('skips already-standard @AniPlus episodes and refuses to guess missing subtitle type', () => {
     const res = runLocalRenamePreview(sampleFiles, 'preview');
     assert.equal(res.items.some((i) => i.source.includes('@AniPlus_Solo')), false);
-    assert.ok(res.items.some((i) => i.kind === 'rename' && i.source === 'LooseShow_Ep01_1080p.mkv'));
+    assert.equal(
+      res.items.some((i) => i.kind === 'skip' && i.source === 'LooseShow_Ep01_1080p.mkv'),
+      true
+    );
+
+    const withSub = runLocalRenamePreview(sampleFiles, 'preview', { sub: 'سافت‌ساب' });
+    assert.ok(
+      withSub.items.some(
+        (i) =>
+          i.kind === 'rename' &&
+          i.source === 'LooseShow_Ep01_1080p.mkv' &&
+          i.target === '@AniPlus_LooseShow_1080p_سافت‌ساب_Ep01.mkv'
+      )
+    );
+  });
+
+  it('matches exact unify spec: preserves commas, exact digits, detects collisions, and handles seasons', () => {
+    const unifyFiles: LocalFileRef[] = [
+      {
+        relPath: 'Tensei/[@AniPlus] Tensei Kizoku, Kante - 720p هاردساب - Ep36.mkv',
+        name: '[@AniPlus] Tensei Kizoku, Kante - 720p هاردساب - Ep36.mkv',
+        size: 1000,
+      },
+      {
+        relPath: 'Show/My Show 1080p softsub Ep5.mkv',
+        name: 'My Show 1080p softsub Ep5.mkv',
+        size: 1000,
+      },
+      {
+        relPath: 'Dup/Hero 1080p hardsub Ep01.mkv',
+        name: 'Hero 1080p hardsub Ep01.mkv',
+        size: 1000,
+      },
+      {
+        relPath: 'Dup/Hero_1080p_هاردساب_E01.mkv',
+        name: 'Hero_1080p_هاردساب_E01.mkv',
+        size: 1000,
+      },
+      {
+        relPath: 'Missing/NoQuality hardsub Ep01.mkv',
+        name: 'NoQuality hardsub Ep01.mkv',
+        size: 1000,
+      },
+    ];
+
+    const res = runLocalRenamePreview(unifyFiles, 'preview');
+    assert.ok(
+      res.items.some(
+        (i) =>
+          i.kind === 'rename' &&
+          i.target === 'Tensei/@AniPlus_Tensei_Kizoku,_Kante_720p_هاردساب_Ep36.mkv'
+      )
+    );
+    assert.ok(
+      res.items.some(
+        (i) => i.kind === 'rename' && i.target === 'Show/@AniPlus_My_Show_1080p_سافت‌ساب_Ep5.mkv'
+      )
+    );
+    assert.equal(res.items.some((i) => i.kind === 'rename' && i.source.startsWith('Dup/')), false);
+    assert.equal(
+      res.items.some((i) => i.kind === 'skip' && i.source.includes('NoQuality')),
+      true
+    );
+  });
+
+  it('unifies manhwa/manga chapters with CamelCase split, handle stripping, typo/unmarked guards, and --name', () => {
+    const books: LocalFileRef[] = [
+      { relPath: 'M/@MANHWA_MAXThe_Return Ch 05 [WM].zip', name: '@MANHWA_MAXThe_Return Ch 05 [WM].zip', size: 1000 },
+      { relPath: 'M/Return Chapter 5.zip', name: 'Return Chapter 5.zip', size: 1000 },
+      { relPath: 'M/IAmTheFatedVillain [75].7z', name: 'IAmTheFatedVillain [75].7z', size: 1000 },
+      { relPath: 'M/ZeroByte Ch10.zip', name: 'ZeroByte Ch10.zip', size: 0 },
+      { relPath: 'M/SomeBook 12.pdf', name: 'SomeBook 12.pdf', size: 1000 },
+      { relPath: 'Typo/TheGreatSwordmaster Ch01.zip', name: 'TheGreatSwordmaster Ch01.zip', size: 1000 },
+      { relPath: 'Typo/TheGreatSwordmaster Ch02.zip', name: 'TheGreatSwordmaster Ch02.zip', size: 1000 },
+      { relPath: 'Typo/TheGreatSwordmaster Ch03.zip', name: 'TheGreatSwordmaster Ch03.zip', size: 1000 },
+      { relPath: 'Typo/TheGreatSwordmastor Ch04.zip', name: 'TheGreatSwordmastor Ch04.zip', size: 1000 },
+      { relPath: 'Solo/181.zip', name: '181.zip', size: 1000 },
+    ];
+
+    const res = runLocalRenamePreview(books, 'preview', { name: 'Solo Leveling' });
+    // Duplicate chapter 05 vs 5 (with 'The_' prefix normalized) must both be skipped
+    assert.equal(res.items.some((i) => i.kind === 'rename' && i.source.includes('Return')), false);
+    // Zero-byte book skipped
+    assert.equal(res.items.some((i) => i.kind === 'skip' && i.source.includes('ZeroByte')), true);
+    // Single unmarked trailing-number PDF skipped
+    assert.equal(res.items.some((i) => i.kind === 'skip' && i.source.includes('SomeBook')), true);
+    // Typo detected and skipped
+    assert.equal(res.items.some((i) => i.kind === 'skip' && i.source.includes('TheGreatSwordmastor')), true);
+    // Nameless 181.zip uses --name
+    assert.ok(
+      res.items.some(
+        (i) => i.kind === 'rename' && i.source === 'Solo/181.zip' && i.target === 'Solo/@AniPlus_Solo_Leveling_Ch181.zip'
+      )
+    );
+  });
+
+  it('handles ampersand folders in fixnames, ignores year inside titles in sort, and routes explicit seasons in move', async () => {
+    const { runLocalMovePreview } = await import('./localEngine.ts');
+    const mixed: LocalFileRef[] = [
+      { relPath: 'MySeries&کانال تلگرام ما [2024]/Ep01.mkv', name: 'Ep01.mkv', size: 500 },
+      { relPath: 'Blade Runner 2049/movie.mkv', name: 'movie.mkv', size: 500 },
+      { relPath: 'Solo Leveling/Ep01.mkv', name: 'Ep01.mkv', size: 500 },
+      { relPath: 'Solo.Leveling.S02E03.1080p.mkv', name: 'Solo.Leveling.S02E03.1080p.mkv', size: 500 },
+      { relPath: 'Solo.Leveling.S02E04.part', name: 'Solo.Leveling.S02E04.part', size: 500 },
+    ];
+
+    const fixRes = runLocalFixnames(mixed, 'preview');
+    assert.equal(fixRes.items.length, 1);
+    assert.equal(fixRes.items[0].target, 'MySeries [2024]');
+
+    const sortRes = runLocalSort(mixed, 'preview');
+    assert.equal(sortRes.items.some((i) => i.source === 'Blade Runner 2049'), false);
+
+    const moveRes = runLocalMovePreview(mixed, 'preview', 'move');
+    assert.equal(moveRes.items.length, 1);
+    assert.equal(moveRes.items[0].target, 'Solo Leveling/Season 2/Solo.Leveling.S02E03.1080p.mkv');
   });
 
   it('chains full autopilot pipeline with live logs and summary', async () => {

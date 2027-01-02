@@ -172,8 +172,13 @@ export const MODULE_TEXT_EN: Record<string, ModuleText> = {
     },
   },
   rename_episodes: {
-    title: 'Standardize Episode Names (rename_episodes)',
-    shortDesc: 'Renames episodes to @AniPlus_Name_Quality_SubType_EpXX.mkv with ffprobe and Undo support.',
+    title: 'Standardize Episodes & Chapters (rename_episodes / unify)',
+    shortDesc: 'Renames anime (@AniPlus_Name_Quality_SubType_EpNumber.mkv) and manhwa chapters (@AniPlus_Name_Ch05.zip) with exact digits and Undo.',
+    options: {
+      sub: { label: 'Default subtitle type (for unlabeled videos)', placeholder: 'هاردساب / سافت‌ساب / دوبله' },
+      name: { label: 'Series title (for untitled files like 181.zip)', placeholder: 'e.g. Solo Leveling' },
+      pad: { label: 'Min episode/chapter digits (0 = keep exact)', placeholder: 'e.g. 2' },
+    },
   },
 };
 
@@ -194,6 +199,7 @@ export const UI_COPY = {
     tabModules: 'همه‌ی ماژول‌ها',
     tabAutopilot: 'اجرای خودکار',
     tabExport: 'پیش‌نمایش و خروجی',
+    tabAppearance: 'رنگ و ظاهر',
     tabGuide: 'راهنمای پایتون',
     runAllCta: 'اجرای همه‌کاره',
     switchLangLabel: 'English',
@@ -261,6 +267,7 @@ export const UI_COPY = {
     tabModules: 'All Modules',
     tabAutopilot: 'Autopilot',
     tabExport: 'Preview & Export',
+    tabAppearance: 'Colors & Theme',
     tabGuide: 'Python Guide',
     runAllCta: 'Run All',
     switchLangLabel: 'فارسی',

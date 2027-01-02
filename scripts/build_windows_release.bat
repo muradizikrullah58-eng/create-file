@@ -26,8 +26,8 @@ if errorlevel 1 exit /b 1
 call npm run build
 if errorlevel 1 exit /b 1
 
-copy /Y "public\assets\aistudio\anime_all_4cd1b0bc.py" "build_stage\anime_all.py" >nul
-copy /Y "public\assets\aistudio\rename_episodes_45d13645.py" "build_stage\rename_episodes.py" >nul
+copy /Y "scripts\anime_all.py" "build_stage\anime_all.py" >nul
+copy /Y "scripts\rename_episodes.py" "build_stage\rename_episodes.py" >nul
 python -c "from pathlib import Path; from PIL import Image; p=Path('public/assets/aistudio/logo_cb2f2fc5.png'); p.is_file() and Image.open(p).convert('RGBA').save('build_stage/app_icon.ico', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
 
 (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type InputHTMLAttributes } from 'react';
-import { Globe, ListPlus } from 'lucide-react';
+import { Globe, ListPlus, Moon, Palette, Sun } from 'lucide-react';
 import { AddChannelBar } from './components/AddChannelBar';
+import { AppearancePanel } from './components/AppearancePanel';
 import { AutopilotPanel } from './components/AutopilotPanel';
 import { BulkAddModal } from './components/BulkAddModal';
 import { ChannelTable } from './components/ChannelTable';
@@ -67,8 +68,18 @@ import {
   type LocalRunResult,
 } from './utils/localEngine';
 import { ALL_MODULES, type ModuleDefinition, type ModuleOptionValues } from './utils/modules';
+import {
+  DEFAULT_LIGHT_PRESET_ID,
+  THEME_STORAGE_KEY,
+  applyThemeToDocument,
+  defaultTheme,
+  isThemeDark,
+  loadStoredTheme,
+  themeFromPreset,
+  type ThemeConfig,
+} from './utils/theme';
 
-type ActiveTab = 'channels' | 'modules' | 'autopilot' | 'export' | 'guide';
+type ActiveTab = 'channels' | 'modules' | 'autopilot' | 'export' | 'appearance' | 'guide';
 
 interface PendingConfirmAction {
   title: string;
@@ -122,7 +133,15 @@ export default function App() {
   const isEn = lang === 'en';
   const copy = UI_COPY[lang];
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('channels');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('appearance');
+  const [theme, setTheme] = useState<ThemeConfig>(() => {
+    try {
+      return loadStoredTheme(window.localStorage.getItem(THEME_STORAGE_KEY));
+    } catch {
+      return defaultTheme();
+    }
+  });
+  const darkTheme = isThemeDark(theme);
   const [channels, setChannels] = useState<ChannelItem[]>(() => {
     try {
       return loadStoredChannels(window.localStorage.getItem(STORAGE_KEY));
@@ -191,6 +210,27 @@ export default function App() {
     }
   }, [lang, isEn]);
 
+  // Apply live theme CSS variables & persist selection
+  useEffect(() => {
+    applyThemeToDocument(theme);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(theme));
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+  }, [theme]);
+
+  const handleToggleDarkLight = useCallback(() => {
+    setTheme((prev) =>
+      isThemeDark(prev)
+        ? themeFromPreset(
+            DEFAULT_LIGHT_PRESET_ID,
+            prev.presetId !== 'custom' ? prev.presetId : prev.lastDarkPresetId
+          )
+        : themeFromPreset(prev.lastDarkPresetId || 'galaxy', prev.lastDarkPresetId)
+    );
+  }, []);
+
   // Persist disabled modules list
   useEffect(() => {
     try {
@@ -222,8 +262,17 @@ export default function App() {
         setAutopilotSettings((prev) => ({
           ...prev,
           newIn: typeof diskAutopilot.new_in === 'string' ? diskAutopilot.new_in : prev.newIn,
+          auto: typeof diskAutopilot.auto === 'boolean' ? diskAutopilot.auto : prev.auto,
+          fixnames: typeof diskAutopilot.fixnames === 'boolean' ? diskAutopilot.fixnames : prev.fixnames,
           dupes: typeof diskAutopilot.dupes === 'boolean' ? diskAutopilot.dupes : prev.dupes,
+          covers: typeof diskAutopilot.covers === 'boolean' ? diskAutopilot.covers : prev.covers,
+          episodes: typeof diskAutopilot.episodes === 'boolean' ? diskAutopilot.episodes : prev.episodes,
           fetch: typeof diskAutopilot.fetch === 'boolean' ? diskAutopilot.fetch : prev.fetch,
+          clean: typeof diskAutopilot.clean === 'boolean' ? diskAutopilot.clean : prev.clean,
+          includeRename:
+            typeof diskAutopilot.include_rename === 'boolean'
+              ? diskAutopilot.include_rename
+              : prev.includeRename,
         }));
       }
       if (!cancelled) setDesktopLoaded(true);
@@ -282,8 +331,14 @@ export default function App() {
     if (desktopMode && desktopLoaded) {
       void saveDesktopAutopilot({
         new_in: autopilotSettings.newIn,
+        auto: autopilotSettings.auto,
+        fixnames: autopilotSettings.fixnames,
         dupes: autopilotSettings.dupes,
+        covers: autopilotSettings.covers,
+        episodes: autopilotSettings.episodes,
         fetch: autopilotSettings.fetch,
+        clean: autopilotSettings.clean,
+        include_rename: autopilotSettings.includeRename,
       });
     }
   }, [autopilotSettings, desktopMode, desktopLoaded]);
@@ -494,8 +549,14 @@ export default function App() {
         if (autopilotSettings.folderPath.trim()) args.push(autopilotSettings.folderPath.trim());
         if (mode === 'go') args.push('--go');
         if (autopilotSettings.newIn.trim()) args.push('--new-in', autopilotSettings.newIn.trim());
+        args.push(autopilotSettings.auto ? '--auto' : '--no-auto');
+        args.push(autopilotSettings.fixnames ? '--fixnames' : '--no-fixnames');
         args.push(autopilotSettings.dupes ? '--dupes' : '--no-dupes');
+        args.push(autopilotSettings.covers ? '--covers' : '--no-covers');
+        args.push(autopilotSettings.episodes ? '--episodes' : '--no-episodes');
         args.push(autopilotSettings.fetch ? '--fetch' : '--no-fetch');
+        args.push(autopilotSettings.clean ? '--clean' : '--no-clean');
+        args.push(autopilotSettings.includeRename ? '--include-rename' : '--no-rename');
         const res = await runDesktopModule('anime_all', args);
         if (!res.ok) {
           setToast(res.message ?? (isEn ? 'Unable to start operation.' : 'امکان اجرای عملیات وجود ندارد.'));
@@ -568,6 +629,10 @@ export default function App() {
 
       setLocalRunning(true);
       try {
+        const parsedPad =
+          typeof values.pad === 'string' && values.pad.trim()
+            ? Number.parseInt(values.pad.trim(), 10) || 0
+            : 0;
         const res = await runLocalModule(mod.id, pickedFiles, mode, {
           auto: autopilotSettings.auto,
           fixnames: autopilotSettings.fixnames,
@@ -578,6 +643,9 @@ export default function App() {
           clean: autopilotSettings.clean,
           deleteDups: Boolean(values.delete_dups ?? false),
           includeRename: autopilotSettings.includeRename,
+          sub: typeof values.sub === 'string' ? values.sub : undefined,
+          name: typeof values.name === 'string' ? values.name : undefined,
+          pad: parsedPad,
           lang,
         });
         await executeLocalResult(res, mode, Boolean(values.delete_dups ?? false));
@@ -832,6 +900,7 @@ export default function App() {
     ['modules', copy.tabModules],
     ['autopilot', copy.tabAutopilot],
     ['export', diff.hasChanges ? `${copy.tabExport} *` : copy.tabExport],
+    ['appearance', copy.tabAppearance],
     ['guide', copy.tabGuide],
   ];
 
@@ -841,21 +910,78 @@ export default function App() {
       : pickedFolderName || (isEn ? 'the selected folder' : 'پوشه‌ی انتخاب‌شده');
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Sticky Top Navigation Bar */}
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+    <div className="relative min-h-screen" style={{ color: 'var(--theme-text)' }}>
+      {/* Vivid luminous mesh orbs directly behind glass panels so backdrop-blur visibly refracts */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <div
+          className="absolute -start-10 top-6 h-[26rem] w-[26rem] rounded-full blur-[72px]"
+          style={{
+            background: `radial-gradient(circle, ${theme.accentColor} 0%, transparent 72%)`,
+            opacity: darkTheme ? 0.58 : 0.45,
+          }}
+        />
+        <div
+          className="absolute end-[8%] top-[18%] h-[28rem] w-[28rem] rounded-full blur-[80px]"
+          style={{
+            background: darkTheme
+              ? 'radial-gradient(circle, #A855F7 0%, #6366F1 45%, transparent 74%)'
+              : 'radial-gradient(circle, #60A5FA 0%, #A78BFA 50%, transparent 74%)',
+            opacity: darkTheme ? 0.56 : 0.42,
+          }}
+        />
+        <div
+          className="absolute start-[34%] top-[52%] h-[25rem] w-[25rem] rounded-full blur-[78px]"
+          style={{
+            background: `radial-gradient(circle, ${theme.accentColor} 0%, transparent 70%)`,
+            opacity: darkTheme ? 0.48 : 0.36,
+          }}
+        />
+        <div
+          className="absolute -bottom-16 -end-10 h-[30rem] w-[30rem] rounded-full blur-[84px]"
+          style={{
+            background: darkTheme
+              ? `radial-gradient(circle, ${theme.bgEnd} 0%, #EC4899 42%, transparent 74%)`
+              : 'radial-gradient(circle, #38BDF8 0%, #818CF8 55%, transparent 75%)',
+            opacity: darkTheme ? 0.52 : 0.38,
+          }}
+        />
+        {/* Crisp subtle diagonal glass-prism ring so refraction edges pop */}
+        <div
+          className="absolute start-[18%] top-[24%] h-72 w-72 rounded-full border blur-[2px]"
+          style={{
+            borderColor: darkTheme ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.72)',
+            background: darkTheme
+              ? `linear-gradient(135deg, ${theme.accentColor}55 0%, transparent 65%)`
+              : `linear-gradient(135deg, #FFFFFFCC 0%, ${theme.accentColor}33 100%)`,
+            opacity: darkTheme ? 0.52 : 0.55,
+          }}
+        />
+        <div
+          className="absolute bottom-[16%] end-[22%] h-64 w-64 rounded-full border blur-[2px]"
+          style={{
+            borderColor: darkTheme ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.68)',
+            background: darkTheme
+              ? 'linear-gradient(135deg, rgba(236,72,153,0.42) 0%, transparent 65%)'
+              : 'linear-gradient(135deg, rgba(129,140,248,0.42) 0%, transparent 70%)',
+            opacity: darkTheme ? 0.5 : 0.5,
+          }}
+        />
+      </div>
+
+      {/* Sticky Frosted Glass Navigation Bar */}
+      <header className="glass-header sticky top-0 z-20">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-2.5">
             <img
               src={APP_LOGO_PATH}
               alt="Smart Media Archive Manager"
-              className="h-9 w-9 shrink-0 rounded-lg object-cover ring-1 ring-slate-200/80 shadow-xs"
+              className="h-9 w-9 shrink-0 rounded-xl object-cover ring-1 ring-white/85 shadow-[0_4px_14px_rgba(30,58,138,0.18)]"
             />
-            <h1 className="truncate whitespace-nowrap text-sm font-bold text-slate-900 sm:text-base">
+            <h1 className="whitespace-nowrap text-sm font-bold text-slate-900 sm:text-base">
               {isEn ? (
                 <>
                   <span className="font-mono font-semibold">anime_all</span>
-                  <span className="hidden sm:inline"> Media Manager</span>
+                  <span className="hidden xl:inline"> Media Manager</span>
                 </>
               ) : (
                 <>
@@ -868,17 +994,17 @@ export default function App() {
 
           <nav
             aria-label={copy.navLabel}
-            className="hidden items-center gap-1 lg:flex"
+            className="glass-segmented hidden items-center gap-0.5 rounded-xl p-1 lg:flex"
           >
             {navItems.map(([tab, label]) => (
               <button
                 key={tab}
                 type="button"
                 onClick={() => setActiveTab(tab)}
-                className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                className={`whitespace-nowrap shrink-0 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-all ${
                   activeTab === tab
-                    ? 'bg-slate-100 text-slate-900'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    ? 'theme-nav-active font-bold'
+                    : 'opacity-80 hover:opacity-100'
                 }`}
               >
                 {label}
@@ -889,18 +1015,41 @@ export default function App() {
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
+              data-testid="theme-mode-toggle"
+              onClick={handleToggleDarkLight}
+              aria-label={darkTheme ? (isEn ? 'Switch to light theme' : 'تغییر به تم روشن') : (isEn ? 'Switch to dark theme' : 'تغییر به تم تیره')}
+              title={darkTheme ? (isEn ? 'Switch to light theme' : 'تغییر به تم روشن') : (isEn ? 'Switch to dark theme' : 'تغییر به تم تیره')}
+              className="glass-btn inline-flex shrink-0 items-center justify-center rounded-xl p-2"
+            >
+              {darkTheme ? (
+                <Sun className="h-4 w-4 text-amber-400" />
+              ) : (
+                <Moon className="h-4 w-4 text-indigo-600" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('appearance')}
+              aria-label={copy.tabAppearance}
+              title={copy.tabAppearance}
+              className="glass-btn inline-flex shrink-0 items-center justify-center rounded-xl p-2 lg:hidden"
+            >
+              <Palette className="h-4 w-4" style={{ color: theme.accentColor }} />
+            </button>
+            <button
+              type="button"
               data-testid="lang-toggle"
               onClick={() => setLang((prev) => (prev === 'fa' ? 'en' : 'fa'))}
               aria-label={copy.switchLangAria}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 sm:px-2.5 sm:py-2"
+              className="glass-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-1.5 text-xs font-medium sm:px-2.5 sm:py-2"
             >
-              <Globe className="h-3.5 w-3.5 text-slate-500" />
+              <Globe className="h-3.5 w-3.5" style={{ color: theme.accentColor }} />
               {copy.switchLangLabel}
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('autopilot')}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-800 sm:px-4 sm:py-2 sm:text-sm"
+              className="glass-btn-primary inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-medium sm:px-4 sm:py-2 sm:text-sm"
             >
               {copy.runAllCta}
             </button>
@@ -910,17 +1059,17 @@ export default function App() {
         {/* Tablet & Mobile navigation row */}
         <nav
           aria-label={copy.navMobileLabel}
-          className="flex items-center gap-1 overflow-x-auto border-t border-slate-100 px-4 py-1.5 lg:hidden"
+          className="flex items-center gap-1 overflow-x-auto border-t border-white/25 px-4 py-1.5 lg:hidden"
         >
           {navItems.map(([tab, label]) => (
             <button
               key={tab}
               type="button"
               onClick={() => setActiveTab(tab)}
-              className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
                 activeTab === tab
-                  ? 'bg-slate-100 text-slate-900'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'theme-nav-active font-bold'
+                  : 'opacity-80 hover:opacity-100'
               }`}
             >
               {label}
@@ -934,7 +1083,7 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="rounded-lg border border-slate-200 bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-xs"
+            className="glass-console rounded-xl px-4 py-2.5 text-xs font-medium text-white"
           >
             {toast}
           </div>
@@ -942,16 +1091,16 @@ export default function App() {
 
         {activeTab === 'channels' && (
           <div className="space-y-5">
-            <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+            <section className="glass-panel space-y-4 rounded-2xl p-4 sm:p-5">
               <AddChannelBar existingIds={existingIds} lang={lang} onAdd={handleAddSingle} />
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                <span className="text-xs text-slate-500">{copy.addChannelHintPrefix}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/60 pt-3">
+                <span className="text-xs text-slate-600">{copy.addChannelHintPrefix}</span>
                 <button
                   type="button"
                   onClick={() => setBulkOpen(true)}
-                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                  className="glass-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-medium text-slate-800"
                 >
-                  <ListPlus className="h-4 w-4" />
+                  <ListPlus className="h-4 w-4 text-blue-700" />
                   {copy.bulkAdd}
                 </button>
               </div>
@@ -1031,6 +1180,10 @@ export default function App() {
             onImportFile={handleImportFile}
             importFeedback={importFeedback}
           />
+        )}
+
+        {activeTab === 'appearance' && (
+          <AppearancePanel theme={theme} lang={lang} onChange={setTheme} />
         )}
 
         {activeTab === 'guide' && <PythonGuidePanel lang={lang} />}

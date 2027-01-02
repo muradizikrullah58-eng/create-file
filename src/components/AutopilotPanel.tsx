@@ -128,7 +128,7 @@ export function AutopilotPanel({
   return (
     <div className="space-y-5">
       {/* Main One-Click Execution Card */}
-      <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-5">
+      <section className="glass-panel space-y-5 rounded-2xl p-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-1.5">
             <h2 className="text-base font-semibold text-slate-900">
@@ -150,16 +150,16 @@ export function AutopilotPanel({
               type="button"
               disabled={busy || enabledStepsCount === 0}
               onClick={onRunPreview}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-50"
+              className="glass-btn inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium text-slate-800 disabled:opacity-50"
             >
-              <Play className="h-4 w-4" />
+              <Play className="h-4 w-4 text-blue-700" />
               {copy.preview}
             </button>
             <button
               type="button"
               disabled={busy || enabledStepsCount === 0}
               onClick={onRequestRunGo}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-800 disabled:opacity-50"
+              className="glass-btn-primary inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
             >
               <Play className="h-4 w-4" />
               {copy.runAllCta}
@@ -168,7 +168,7 @@ export function AutopilotPanel({
               <button
                 type="button"
                 onClick={onStopDesktop}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700"
+                className="glass-btn-danger inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium text-white"
               >
                 <Square className="h-3.5 w-3.5" />
                 {copy.stop}
@@ -178,12 +178,12 @@ export function AutopilotPanel({
         </div>
 
         {/* Folder Picker Row */}
-        <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 border-t border-white/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={onPickFolder}
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-100"
+              className="glass-btn inline-flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium text-slate-800"
             >
               <FolderOpen className="h-4 w-4 text-blue-700" />
               {copy.pickFolder}
@@ -200,7 +200,7 @@ export function AutopilotPanel({
                   <strong dir="ltr" className="inline-block font-mono text-slate-900">
                     {pickedFolderName}
                   </strong>{' '}
-                  <span className="tabular-nums text-slate-500">
+                  <span className="tabular-nums text-slate-600">
                     ({formatNum(pickedFileCount, lang)} {copy.filesWord}
                     {hasWriteAccess ? ` • ${copy.writeAccessOn}` : ''})
                   </span>
@@ -220,7 +220,7 @@ export function AutopilotPanel({
               value={settings.folderPath}
               onChange={(e) => onChangeSettings({ ...settings, folderPath: e.target.value })}
               placeholder="D:\Anime"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-left font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100 sm:w-72"
+              className="glass-input w-full rounded-xl px-3 py-2 text-left font-mono text-xs text-slate-900 placeholder:text-slate-400 sm:w-72"
             />
           )}
         </div>
@@ -228,15 +228,15 @@ export function AutopilotPanel({
 
       {/* Live Execution Results */}
       {desktopMode && job && (job.running || job.lines.length > 0) && (
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-slate-950 text-slate-100">
-          <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5 text-xs">
+        <section className="glass-console overflow-hidden rounded-2xl text-slate-100">
+          <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 text-xs">
             <span className="font-medium">
               {copy.liveLogTitle} —{' '}
-              <span dir="ltr" className="inline-block font-mono text-slate-300">
+              <span dir="ltr" className="inline-block font-mono text-sky-300">
                 {job.tool} {job.args.join(' ')}
               </span>
             </span>
-            <span className={job.running ? 'text-amber-400' : job.exitCode === 0 ? 'text-emerald-400' : 'text-red-400'}>
+            <span className={job.running ? 'text-amber-300' : job.exitCode === 0 ? 'text-emerald-300' : 'text-rose-300'}>
               {job.running
                 ? copy.running
                 : job.exitCode === 0
@@ -262,14 +262,14 @@ export function AutopilotPanel({
       )}
 
       {/* Pipeline with Enable/Disable switches + Settings */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-7">
+      <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
+        <section className="glass-panel rounded-2xl p-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
                 {isEn ? 'Autopilot Steps' : 'مراحل اجرای خودکار'}
               </h3>
-              <p className="text-xs text-slate-500 tabular-nums">
+              <p className="text-xs text-slate-600 tabular-nums">
                 {isEn
                   ? `${enabledStepsCount} of ${steps.length} steps active`
                   : `${formatNum(enabledStepsCount, lang)} از ${formatNum(steps.length, lang)} مرحله فعال`}
@@ -279,21 +279,21 @@ export function AutopilotPanel({
               <button
                 type="button"
                 onClick={() => handleSetAllSteps(true)}
-                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="glass-btn rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700"
               >
                 {copy.enableAll}
               </button>
               <button
                 type="button"
                 onClick={() => handleSetAllSteps(false)}
-                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="glass-btn rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700"
               >
                 {copy.disableAll}
               </button>
             </div>
           </div>
 
-          <ol className="mt-2 divide-y divide-slate-100">
+          <ol className="mt-2 divide-y divide-white/55">
             {steps.map((step, i) => {
               const switchChecked = Boolean(settings[step.id]);
               return (
@@ -305,8 +305,10 @@ export function AutopilotPanel({
                 >
                   <div className="flex items-start gap-3">
                     <span
-                      className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs font-semibold tabular-nums ${
-                        step.enabled ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400'
+                      className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-semibold tabular-nums ${
+                        step.enabled
+                          ? 'bg-slate-900/90 text-white shadow-[0_2px_8px_rgba(15,23,42,0.18)]'
+                          : 'glass-subtle text-slate-400'
                       }`}
                     >
                       {i + 1}
@@ -314,11 +316,11 @@ export function AutopilotPanel({
                     <div className="space-y-0.5">
                       <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
                         <span className={!switchChecked ? 'line-through' : ''}>{step.title}</span>
-                        <span dir="ltr" className="inline-block font-mono text-xs text-slate-400">
+                        <span dir="ltr" className="inline-block font-mono text-xs text-slate-500">
                           {step.code}
                         </span>
                       </div>
-                      <p className="text-xs leading-5 text-slate-500">{step.detail}</p>
+                      <p className="text-xs leading-5 text-slate-600">{step.detail}</p>
                     </div>
                   </div>
                   <div className="pt-0.5">
@@ -337,7 +339,7 @@ export function AutopilotPanel({
           </ol>
         </section>
 
-        <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-5">
+        <section className="glass-panel space-y-4 rounded-2xl p-5 lg:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-slate-900">
               {isEn ? 'Autopilot Settings' : 'تنظیمات همه‌کاره'}
@@ -345,7 +347,7 @@ export function AutopilotPanel({
             <button
               type="button"
               onClick={onDownloadAutopilotJson}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              className="glass-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700"
             >
               <Download className="h-3.5 w-3.5" />
               {isEn ? 'Export' : 'خروجی'}{' '}
@@ -354,7 +356,7 @@ export function AutopilotPanel({
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="autopilot-new-in" className="block text-xs font-medium text-slate-700">
+            <label htmlFor="autopilot-new-in" className="block text-xs font-medium text-slate-800">
               {isEn ? 'Subfolder for new series (optional)' : 'نام زیرپوشه برای سری‌های جدید (اختیاری)'}
             </label>
             <input
@@ -363,18 +365,18 @@ export function AutopilotPanel({
               value={settings.newIn}
               onChange={(e) => onChangeSettings({ ...settings, newIn: e.target.value })}
               placeholder={isEn ? 'e.g. Airing (empty = library root)' : 'مثال: در حال پخش (خالی = ریشه کتابخانه)'}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              className="glass-input w-full rounded-xl px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
             />
           </div>
 
-          <div className="border-t border-slate-100 pt-3">
-            <div className="text-xs font-medium text-slate-500">
+          <div className="border-t border-white/60 pt-3">
+            <div className="text-xs font-medium text-slate-600">
               {isEn ? 'Configuration' : 'تنظیمات'}{' '}
               <span dir="ltr" className="inline-block font-mono">autopilot.json</span>
             </div>
             <pre
               dir="ltr"
-              className="mt-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-left font-mono text-xs text-slate-800"
+              className="glass-subtle mt-1.5 rounded-xl p-3 text-left font-mono text-xs text-slate-800"
             >
               {autopilotJsonPreview}
             </pre>
@@ -383,26 +385,26 @@ export function AutopilotPanel({
       </div>
 
       {/* Collapsed Advanced / CLI Section */}
-      <details className="rounded-xl border border-slate-200 bg-white px-5 py-3.5 text-xs text-slate-600">
-        <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-slate-700">
+      <details className="glass-panel rounded-2xl px-5 py-3.5 text-xs text-slate-600">
+        <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-slate-800">
           <span className="inline-flex items-center gap-2">
-            <Terminal className="h-4 w-4 text-slate-400" />
+            <Terminal className="h-4 w-4 text-blue-700" />
             {copy.cliOptionsAutopilot}
           </span>
-          <span className="text-[11px] text-slate-400">{copy.show}</span>
+          <span className="text-[11px] text-slate-500">{copy.show}</span>
         </summary>
-        <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+        <div className="mt-4 space-y-3 border-t border-white/60 pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               role="group"
               aria-label={copy.commandModeAria}
-              className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium"
+              className="glass-segmented inline-flex rounded-xl p-1 text-xs font-medium"
             >
               <button
                 type="button"
                 onClick={() => setShowGoCmd(false)}
-                className={`rounded-md px-3 py-1 transition-colors ${
-                  !showGoCmd ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                className={`rounded-lg px-3 py-1 transition-all ${
+                  !showGoCmd ? 'bg-white/88 text-slate-900 shadow-[0_2px_8px_rgba(15,23,42,0.08)]' : 'text-slate-600'
                 }`}
               >
                 {copy.preview}
@@ -410,8 +412,8 @@ export function AutopilotPanel({
               <button
                 type="button"
                 onClick={() => setShowGoCmd(true)}
-                className={`rounded-md px-3 py-1 transition-colors ${
-                  showGoCmd ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                className={`rounded-lg px-3 py-1 transition-all ${
+                  showGoCmd ? 'bg-white/88 text-slate-900 shadow-[0_2px_8px_rgba(15,23,42,0.08)]' : 'text-slate-600'
                 }`}
               >
                 {copy.realModeFlag}
@@ -421,7 +423,7 @@ export function AutopilotPanel({
               <button
                 type="button"
                 onClick={handleCopy}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="glass-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700"
               >
                 {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
                 {copied ? copy.copied : copy.copyCommand}
@@ -429,7 +431,7 @@ export function AutopilotPanel({
               <button
                 type="button"
                 onClick={onDownloadPreviewBat}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="glass-btn inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700"
               >
                 <Download className="h-3.5 w-3.5" />
                 {isEn ? 'Preview launcher' : 'لانچر پیش‌نمایش'}
@@ -437,7 +439,7 @@ export function AutopilotPanel({
               <button
                 type="button"
                 onClick={onDownloadGoBat}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="glass-btn inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700"
               >
                 <Download className="h-3.5 w-3.5" />
                 {isEn ? 'Real launcher' : 'لانچر واقعی'}
@@ -446,7 +448,7 @@ export function AutopilotPanel({
           </div>
           <pre
             dir="ltr"
-            className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left font-mono text-xs text-slate-800"
+            className="glass-subtle overflow-x-auto rounded-xl px-3.5 py-2.5 text-left font-mono text-xs text-slate-800"
           >
             {command}
           </pre>

@@ -6,7 +6,7 @@ export function PythonGuidePanel({ lang = 'fa' }: { lang?: Lang }) {
 
   return (
     <div className="space-y-4">
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
+      <section className="glass-panel rounded-2xl p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1.5">
             <h2 className="text-base font-semibold text-slate-900">
@@ -39,7 +39,7 @@ export function PythonGuidePanel({ lang = 'fa' }: { lang?: Lang }) {
           <a
             href="/assets/aistudio/anime_all_4cd1b0bc.py"
             download="anime_all.py"
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-800"
+            className="glass-btn-primary inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-medium text-white"
           >
             <Download className="h-4 w-4" />
             {isEn ? 'Download anime_all.py' : 'دانلود anime_all.py به‌روزشده'}
@@ -47,9 +47,9 @@ export function PythonGuidePanel({ lang = 'fa' }: { lang?: Lang }) {
         </div>
       </section>
 
-      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+      <section className="glass-panel space-y-4 rounded-2xl p-5">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-          <Terminal className="h-4 w-4 text-slate-500" />
+          <Terminal className="h-4 w-4 text-blue-700" />
           {isEn ? 'Config File Location & Preview Commands' : 'مسیر فایل تنظیمات و دستورهای پیش‌نمایش'}
         </h3>
 
@@ -66,7 +66,7 @@ export function PythonGuidePanel({ lang = 'fa' }: { lang?: Lang }) {
           </p>
           <pre
             dir="ltr"
-            className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left font-mono text-xs text-slate-800"
+            className="glass-subtle overflow-x-auto rounded-xl px-3.5 py-2.5 text-left font-mono text-xs text-slate-800"
           >
             %USERPROFILE%\anime_all_settings\telegram_config.json
           </pre>
@@ -77,7 +77,7 @@ export function PythonGuidePanel({ lang = 'fa' }: { lang?: Lang }) {
           </p>
           <pre
             dir="ltr"
-            className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left font-mono text-xs leading-6 text-slate-800"
+            className="glass-subtle overflow-x-auto rounded-xl px-3.5 py-2.5 text-left font-mono text-xs leading-6 text-slate-800"
           >{`python anime_all.py auto
 python anime_all.py fetch
 python anime_all.py covers
